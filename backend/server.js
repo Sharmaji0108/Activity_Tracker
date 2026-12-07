@@ -1,0 +1,355 @@
+require("dotenv").config();
+
+const http = require("http");
+const mongoose = require("mongoose");
+const { ApolloServer, HeaderMap } = require("@apollo/server");
+const {
+  ApolloServerPluginDrainHttpServer,
+} = require("@apollo/server/plugin/drainHttpServer");
+const { createHandler: createSseHandler } = require("graphql-sse/lib/use/http");
+
+const connectDB = require("./config/database");
+const schema = require("./graphql/schema");
+const { requireAuth } = require("./graphql/auth");
+
+const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
+
+function getAllowedOrigins() {
+  const configured = process.env.FRONTEND_URL;
+  if (configured && configured.trim()) {
+    return configured
+      .split(",")
+      .map((origin) => origin.trim().replace(/\/+$/, ""))
+      .filter(Boolean);
+  }
+
+  if (process.env.NODE_ENV === "production") {
+    console.warn(
+      "Warning: FRONTEND_URL is not set in production. Cross-origin browser requests will be blocked."
+    );
+    return [];
+  }
+
+  return ["http://localhost:5173", "http://127.0.0.1:5173"];
+}
+
+function applySecurityAndCorsHeaders(req, res, allowedOrigins) {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "no-referrer");
+
+  const requestOrigin = req.headers.origin
+    ? req.headers.origin.replace(/\/+$/, "")
+    : null;
+
+  if (!requestOrigin) {
+    return true;
+  }
+
+  if (allowedOrigins.includes(requestOrigin)) {
+    res.setHeader("Access-Control-Allow-Origin", requestOrigin);
+    res.setHeader("Vary", "Origin");
+    res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    res.setHeader(
+      "Access-Control-Allow-Headers",
+      "Content-Type, Authorization, Accept, Cache-Control, Last-Event-ID"
+    );
+    return true;
+  }
+
+  return false;
+}
+
+function readJsonBody(req) {
+  return new Promise((resolve, reject) => {
+    const method = (req.method || "GET").toUpperCase();
+    if (method === "GET" || method === "HEAD") {
+      resolve(undefined);
+      return;
+    }
+
+    let raw = "";
+    let bytes = 0;
+
+    req.on("data", (chunk) => {
+      bytes += chunk.length;
+      if (bytes > MAX_BODY_BYTES) {
+        const err = new Error("Request body too large.");
+        err.statusCode = 413;
+        req.destroy(err);
+        reject(err);
+        return;
+      }
+      raw += chunk;
+    });
+
+    req.once("error", reject);
+    req.once("end", () => {
+      if (!raw.trim()) {
+        resolve(undefined);
+        return;
+      }
+      try {
+        resolve(JSON.parse(raw));
+      } catch {
+        const err = new Error("Invalid JSON request body.");
+        err.statusCode = 400;
+        reject(err);
+      }
+    });
+  });
+}
+
+function buildApolloHeaders(req) {
+  const headers = new HeaderMap();
+  for (const [key, value] of Object.entries(req.headers)) {
+    if (value !== undefined) {
+      headers.set(key, Array.isArray(value) ? value.join(", ") : value);
+    }
+  }
+  return headers;
+}
+
+function validateRequiredEnv() {
+  const missing = [];
+  if (!process.env.MONGODB_URI) {
+    missing.push("MONGODB_URI");
+  }
+  if (!process.env.JWT_SECRET) {
+    missing.push("JWT_SECRET");
+  }
+  if (missing.length > 0) {
+    throw new Error(
+      `Missing required environment variable(s): ${missing.join(", ")}`
+    );
+  }
+}
+
+const startServer = async () => {
+  try {
+    validateRequiredEnv();
+    await connectDB();
+
+    const allowedOrigins = getAllowedOrigins();
+    const activeSseResponses = new Set();
+    const isProduction = process.env.NODE_ENV === "production";
+
+    const sseHandler = createSseHandler({
+      schema,
+      authenticate: () => null, // Enforce distinct connection mode; never read JWT from URL params
+      onConnect: async (req) => {
+        try {
+          await requireAuth({ req: req.raw });
+        } catch (error) {
+          const code = error.extensions?.code;
+          const status = code === "FORBIDDEN" ? 403 : 401;
+          return [
+            JSON.stringify({
+              errors: [
+                {
+                  message: error.message || "Authentication required.",
+                  extensions: { code: code || "UNAUTHENTICATED" },
+                },
+              ],
+            }),
+            {
+              status,
+              statusText: status === 403 ? "Forbidden" : "Unauthorized",
+              headers: { "content-type": "application/json; charset=utf-8" },
+            },
+          ];
+        }
+      },
+      context: (req) => ({ req: req.raw }),
+    });
+
+    let apolloServer;
+
+    const httpServer = http.createServer(async (req, res) => {
+      const originAllowed = applySecurityAndCorsHeaders(
+        req,
+        res,
+        allowedOrigins
+      );
+
+      if (!originAllowed) {
+        res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "CORS origin not allowed." }));
+        return;
+      }
+
+      if ((req.method || "").toUpperCase() === "OPTIONS") {
+        res.writeHead(204);
+        res.end();
+        return;
+      }
+
+      let parsedUrl;
+      try {
+        parsedUrl = new URL(req.url || "/", "http://localhost");
+      } catch {
+        res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
+        res.end(JSON.stringify({ error: "Invalid request URL." }));
+        return;
+      }
+
+      if (parsedUrl.pathname === "/health") {
+        const dbConnected = mongoose.connection.readyState === 1;
+        res.writeHead(dbConnected ? 200 : 503, {
+          "Content-Type": "application/json; charset=utf-8",
+        });
+        res.end(
+          JSON.stringify({
+            status: dbConnected ? "ok" : "degraded",
+            database: dbConnected ? "connected" : "disconnected",
+          })
+        );
+        return;
+      }
+
+      if (parsedUrl.pathname === "/graphql/stream") {
+        // Disable socket timeouts for long-lived SSE streams
+        req.setTimeout(0);
+        res.setTimeout(0);
+        activeSseResponses.add(res);
+        res.once("close", () => {
+          activeSseResponses.delete(res);
+        });
+
+        try {
+          await sseHandler(req, res);
+        } catch (error) {
+          console.error("SSE handler error:", error.message);
+          if (!res.headersSent) {
+            res.writeHead(500, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+            res.end(JSON.stringify({ error: "Internal SSE server error." }));
+          } else if (!res.writableEnded) {
+            res.end();
+          }
+        }
+        return;
+      }
+
+      if (parsedUrl.pathname === "/graphql" || parsedUrl.pathname === "/") {
+        try {
+          const body = await readJsonBody(req);
+          const httpGraphQLRequest = {
+            method: (req.method || "GET").toUpperCase(),
+            headers: buildApolloHeaders(req),
+            search: parsedUrl.search || "",
+            body,
+          };
+
+          const httpGraphQLResponse =
+            await apolloServer.executeHTTPGraphQLRequest({
+              httpGraphQLRequest,
+              context: async () => ({ req }),
+            });
+
+          for (const [key, value] of httpGraphQLResponse.headers) {
+            res.setHeader(key, value);
+          }
+
+          res.statusCode = httpGraphQLResponse.status || 200;
+
+          if (httpGraphQLResponse.body.kind === "complete") {
+            res.end(httpGraphQLResponse.body.string);
+            return;
+          }
+
+          for await (const chunk of httpGraphQLResponse.body.asyncIterator) {
+            res.write(chunk);
+          }
+          res.end();
+        } catch (error) {
+          const statusCode = error.statusCode || 500;
+          if (!res.headersSent) {
+            res.writeHead(statusCode, {
+              "Content-Type": "application/json; charset=utf-8",
+            });
+          }
+          res.end(
+            JSON.stringify({
+              errors: [{ message: error.message || "Internal server error." }],
+            })
+          );
+        }
+        return;
+      }
+
+      res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ error: "Not Found" }));
+    });
+
+    // Prevent Node's default 5-minute requestTimeout from dropping long-lived SSE connections
+    httpServer.requestTimeout = 0;
+    httpServer.keepAliveTimeout = 65000;
+    httpServer.headersTimeout = 66000;
+
+    apolloServer = new ApolloServer({
+      schema,
+      introspection: !isProduction,
+      formatError: (formattedError) => {
+        if (
+          isProduction &&
+          formattedError.extensions?.code === "INTERNAL_SERVER_ERROR"
+        ) {
+          return {
+            message: "Internal server error.",
+            extensions: { code: "INTERNAL_SERVER_ERROR" },
+          };
+        }
+        return formattedError;
+      },
+      plugins: [ApolloServerPluginDrainHttpServer({ httpServer })],
+    });
+
+    await apolloServer.start();
+
+    const port = Number(process.env.PORT) || 4000;
+    await new Promise((resolve) => {
+      httpServer.listen({ port }, resolve);
+    });
+
+    console.log(`GraphQL Server running at http://localhost:${port}/graphql`);
+    console.log(
+      `GraphQL SSE Stream running at http://localhost:${port}/graphql/stream`
+    );
+
+    let shuttingDown = false;
+    const shutdown = async (signal) => {
+      if (shuttingDown) {
+        return;
+      }
+      shuttingDown = true;
+      console.log(`Received ${signal}. Shutting down gracefully...`);
+
+      for (const sseRes of activeSseResponses) {
+        if (!sseRes.writableEnded) {
+          sseRes.end();
+        }
+      }
+      activeSseResponses.clear();
+
+      try {
+        await apolloServer.stop();
+        if (mongoose.connection.readyState !== 0) {
+          await mongoose.disconnect();
+        }
+        process.exit(0);
+      } catch (err) {
+        console.error("Error during graceful shutdown:", err);
+        process.exit(1);
+      }
+    };
+
+    process.on("SIGINT", () => shutdown("SIGINT"));
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
+  } catch (error) {
+    console.error("Server startup failed:", error.message);
+    process.exit(1);
+  }
+};
+
+startServer();

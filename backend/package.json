@@ -1,0 +1,26 @@
+{
+  "name": "backend",
+  "version": "1.0.0",
+  "description": "Company Activity Tracker GraphQL and SSE backend",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "seed:admin": "node scripts/createAdmin.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@apollo/server": "^5.5.4",
+    "@graphql-tools/schema": "^11.0.10",
+    "bcryptjs": "^3.0.3",
+    "dotenv": "^18.0.10",
+    "graphql": "^16.11.0",
+    "graphql-sse": "^2.6.4",
+    "graphql-subscriptions": "^3.1.0",
+    "graphql-tag": "^2.12.7",
+    "jsonwebtoken": "^9.0.3",
+    "mongoose": "^9.13.2"
+  }
+}

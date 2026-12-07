@@ -1,0 +1,155 @@
+const { gql } = require("graphql-tag");
+
+const typeDefs = gql`
+  # ==========================================
+  # Custom Scalars
+  # ==========================================
+  scalar DateTime
+
+  # ==========================================
+  # Enums
+  # ==========================================
+  enum UserRole {
+    ADMIN
+    END_USER
+  }
+
+  enum UserStatus {
+    ACTIVE
+    INACTIVE
+  }
+
+  enum TaskStatus {
+    PENDING
+    IN_PROGRESS
+    COMPLETED
+    ON_HOLD
+  }
+
+  enum TaskPriority {
+    LOW
+    MEDIUM
+    HIGH
+  }
+
+  enum ActivityEventType {
+    EMPLOYEE_CREATED
+    TASK_CREATED
+    TASK_STATUS_UPDATED
+    DAILY_WORK_CREATED
+  }
+
+  # =========================
+  # AUTHENTICATION TYPE
+  # =========================
+
+  type AuthPayload {
+    token: String!
+    user: User!
+  }
+
+  # ==========================================
+  # Object Types
+  # ==========================================
+  type User {
+    id: ID!
+    name: String!
+    email: String!
+    role: UserRole!
+    status: UserStatus!
+    createdBy: User
+    createdAt: DateTime!
+    updatedAt: DateTime!
+  }
+
+  type Task {
+    id: ID!
+    title: String!
+    description: String!
+    createdBy: User!
+    assignedTo: User!
+    status: TaskStatus!
+    priority: TaskPriority!
+    deadline: DateTime
+    createdAt: DateTime!
+    updatedAt: DateTime!
+  }
+
+  type DailyWorkEntry {
+    id: ID!
+    user: User!
+    task: Task
+    description: String!
+    workDate: DateTime!
+    createdBy: User!
+    createdAt: DateTime!
+    updatedAt: DateTime!
+  }
+
+  type ActivityEvent {
+    type: ActivityEventType!
+    message: String!
+    timestamp: DateTime!
+    user: User
+    task: Task
+    dailyWorkEntry: DailyWorkEntry
+  }
+
+  # ==========================================
+  # Input Types
+  # ==========================================
+  input CreateEmployeeInput {
+    name: String!
+    email: String!
+    password: String!
+  }
+
+  input CreateTaskInput {
+    title: String!
+    description: String!
+    assignedTo: ID
+    priority: TaskPriority
+    deadline: DateTime
+  }
+
+  input CreateDailyWorkEntryInput {
+    userId: ID
+    taskId: ID
+    description: String!
+    workDate: DateTime!
+}
+
+  # ==========================================
+  # Queries
+  # ==========================================
+  type Query {
+    me: User
+    users: [User!]!
+    tasks(status: TaskStatus, assignedTo: ID): [Task!]!
+    dailyWorkEntries(
+      userId: ID
+      taskId: ID
+      workDate: DateTime
+    ): [DailyWorkEntry!]!
+  }
+
+  # ==========================================
+  # Mutations
+  # ==========================================
+  type Mutation {
+    login(email: String!, password: String!): AuthPayload!
+    createEmployee(input: CreateEmployeeInput!): User!
+    createTask(input: CreateTaskInput!): Task!
+    updateTaskStatus(taskId: ID!, status: TaskStatus!): Task!
+    createDailyWorkEntry(input: CreateDailyWorkEntryInput!): DailyWorkEntry!
+  }
+
+  # ==========================================
+  # Subscriptions
+  # ==========================================
+  type Subscription {
+    activityUpdated: ActivityEvent!
+  }
+`;
+
+module.exports = typeDefs;
