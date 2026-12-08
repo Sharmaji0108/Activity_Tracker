@@ -15,12 +15,32 @@ const taskSchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Creator is required"],
+      default: null,
+      required: [
+        function () {
+          return !this.createdByDeleted;
+        },
+        "Creator is required",
+      ],
+    },
+    createdByDeleted: {
+      type: Boolean,
+      default: false,
     },
     assignedTo: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Assignee is required"],
+      default: null,
+      required: [
+        function () {
+          return !this.assignedToDeleted;
+        },
+        "Assignee is required",
+      ],
+    },
+    assignedToDeleted: {
+      type: Boolean,
+      default: false,
     },
     status: {
       type: String,

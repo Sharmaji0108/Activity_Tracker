@@ -28,7 +28,7 @@ export const USERS_QUERY = gql`
 `;
 
 export const EMPLOYEES_QUERY = gql`
-  query Employees($status: UserStatus) {
+  query Employees($status: EmployeeStatus) {
     employees(status: $status) {
       id
       name
@@ -84,6 +84,40 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
         id
         name
       }
+    }
+  }
+`;
+
+export const NOTES_QUERY = gql`
+  query Notes($search: String, $label: String) {
+    notes(search: $search, label: $label) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const ARCHIVED_NOTES_QUERY = gql`
+  query ArchivedNotes($search: String, $label: String) {
+    archivedNotes(search: $search, label: $label) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
     }
   }
 `;

@@ -14,6 +14,7 @@ const ACTIVITY_EVENT_TYPES = {
   EMPLOYEE_CREATED: "EMPLOYEE_CREATED",
   EMPLOYEE_DEACTIVATED: "EMPLOYEE_DEACTIVATED",
   EMPLOYEE_REACTIVATED: "EMPLOYEE_REACTIVATED",
+  EMPLOYEE_DELETED: "EMPLOYEE_DELETED",
   TASK_CREATED: "TASK_CREATED",
   TASK_STATUS_UPDATED: "TASK_STATUS_UPDATED",
   DAILY_WORK_CREATED: "DAILY_WORK_CREATED",
@@ -113,10 +114,11 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
 
         if (currentAuth.role === "END_USER") {
           if (
-          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED ||
-          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED ||
-          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED
-        ) {
+            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED ||
+            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED ||
+            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED ||
+            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DELETED
+          ) {
             continue;
           }
           if (targetUserId && targetUserId === currentAuth.userId) {

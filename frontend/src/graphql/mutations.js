@@ -28,6 +28,19 @@ export const CREATE_EMPLOYEE_MUTATION = gql`
   }
 `;
 
+export const SET_EMPLOYEE_STATUS_MUTATION = gql`
+  mutation SetEmployeeStatus($employeeId: ID!, $status: EmployeeStatus!) {
+    setEmployeeStatus(employeeId: $employeeId, status: $status) {
+      id
+      name
+      email
+      role
+      status
+      createdAt
+    }
+  }
+`;
+
 export const DEACTIVATE_EMPLOYEE_MUTATION = gql`
   mutation DeactivateEmployee($employeeId: ID!) {
     deactivateEmployee(employeeId: $employeeId) {
@@ -51,6 +64,12 @@ export const REACTIVATE_EMPLOYEE_MUTATION = gql`
       status
       createdAt
     }
+  }
+`;
+
+export const DELETE_EMPLOYEE_MUTATION = gql`
+  mutation DeleteEmployee($employeeId: ID!) {
+    deleteEmployee(employeeId: $employeeId)
   }
 `;
 
@@ -120,6 +139,97 @@ export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
         id
         name
       }
+    }
+  }
+`;
+
+export const CREATE_NOTE_MUTATION = gql`
+  mutation CreateNote($input: CreateNoteInput!) {
+    createNote(input: $input) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const UPDATE_NOTE_MUTATION = gql`
+  mutation UpdateNote($noteId: ID!, $input: UpdateNoteInput!) {
+    updateNote(noteId: $noteId, input: $input) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const DELETE_NOTE_MUTATION = gql`
+  mutation DeleteNote($noteId: ID!) {
+    deleteNote(noteId: $noteId)
+  }
+`;
+
+export const TOGGLE_PIN_NOTE_MUTATION = gql`
+  mutation TogglePinNote($noteId: ID!) {
+    togglePinNote(noteId: $noteId) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const ARCHIVE_NOTE_MUTATION = gql`
+  mutation ArchiveNote($noteId: ID!) {
+    archiveNote(noteId: $noteId) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const RESTORE_NOTE_MUTATION = gql`
+  mutation RestoreNote($noteId: ID!) {
+    restoreNote(noteId: $noteId) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      createdAt
+      updatedAt
     }
   }
 `;

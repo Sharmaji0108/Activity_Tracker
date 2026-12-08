@@ -5,7 +5,17 @@ const dailyWorkEntrySchema = new mongoose.Schema(
     userId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "User ID is required"],
+      default: null,
+      required: [
+        function () {
+          return !this.userDeleted;
+        },
+        "User ID is required",
+      ],
+    },
+    userDeleted: {
+      type: Boolean,
+      default: false,
     },
     taskId: {
       type: mongoose.Schema.Types.ObjectId,
@@ -24,7 +34,17 @@ const dailyWorkEntrySchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: "User",
-      required: [true, "Creator is required"],
+      default: null,
+      required: [
+        function () {
+          return !this.createdByDeleted;
+        },
+        "Creator is required",
+      ],
+    },
+    createdByDeleted: {
+      type: Boolean,
+      default: false,
     },
   },
   {

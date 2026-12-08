@@ -88,6 +88,24 @@ const ICONS = {
       <circle cx="12" cy="7" r="4" />
     </svg>
   ),
+  notes: (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8.5L15.5 3z" />
+      <polyline points="14 3 14 9 21 9" />
+      <line x1="8" y1="13" x2="16" y2="13" />
+      <line x1="8" y1="17" x2="13" y2="17" />
+    </svg>
+  ),
   logout: (
     <svg
       width="18"
@@ -114,12 +132,14 @@ const MENU_BY_ROLE = {
     { label: "Tasks", to: "/admin/tasks", icon: "tasks" },
     { label: "Daily Work", to: "/admin/daily-work", icon: "dailyWork" },
     { label: "Profile", to: "/admin/profile", icon: "profile" },
+    { label: "Notes", to: "/admin/notes", icon: "notes" },
   ],
   END_USER: [
     { label: "Dashboard", to: "/employee/dashboard", icon: "dashboard" },
     { label: "My Tasks", to: "/employee/tasks", icon: "tasks" },
     { label: "My Daily Work", to: "/employee/daily-work", icon: "dailyWork" },
     { label: "Profile", to: "/employee/profile", icon: "profile" },
+    { label: "Notes", to: "/employee/notes", icon: "notes" },
   ],
 };
 

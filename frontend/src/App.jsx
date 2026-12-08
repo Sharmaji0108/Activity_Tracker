@@ -8,6 +8,7 @@ import DailyWork from "./pages/DailyWork";
 import EmployeeDashboard from "./pages/EmployeeDashboard";
 import Employees from "./pages/Employees";
 import Login from "./pages/Login";
+import Notes from "./pages/Notes";
 import Profile from "./pages/Profile";
 import Tasks from "./pages/Tasks";
 
@@ -43,6 +44,7 @@ export default function App() {
           <Route path="/admin/tasks" element={<Tasks />} />
           <Route path="/admin/daily-work" element={<DailyWork />} />
           <Route path="/admin/profile" element={<Profile />} />
+          <Route path="/admin/notes" element={<Notes />} />
         </Route>
       </Route>
 
@@ -52,6 +54,7 @@ export default function App() {
           <Route path="/employee/tasks" element={<Tasks />} />
           <Route path="/employee/daily-work" element={<DailyWork />} />
           <Route path="/employee/profile" element={<Profile />} />
+          <Route path="/employee/notes" element={<Notes />} />
         </Route>
       </Route>
 

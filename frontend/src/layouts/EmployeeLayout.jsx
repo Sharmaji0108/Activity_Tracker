@@ -5,6 +5,7 @@ const EMPLOYEE_ROUTE_TITLES = {
   "/employee/tasks": "My Tasks",
   "/employee/daily-work": "My Daily Work",
   "/employee/profile": "Profile",
+  "/employee/notes": "Notes",
 };
 
 export default function EmployeeLayout() {

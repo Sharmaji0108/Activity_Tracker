@@ -19,6 +19,11 @@ const typeDefs = gql`
     INACTIVE
   }
 
+  enum EmployeeStatus {
+    ACTIVE
+    INACTIVE
+  }
+
   enum TaskStatus {
     PENDING
     IN_PROGRESS
@@ -36,6 +41,7 @@ const typeDefs = gql`
     EMPLOYEE_CREATED
     EMPLOYEE_DEACTIVATED
     EMPLOYEE_REACTIVATED
+    EMPLOYEE_DELETED
     TASK_CREATED
     TASK_STATUS_UPDATED
     DAILY_WORK_CREATED
@@ -88,6 +94,19 @@ const typeDefs = gql`
     updatedAt: DateTime!
   }
 
+  type Note {
+    id: ID!
+    userId: ID!
+    title: String
+    content: String
+    color: String
+    isPinned: Boolean
+    isArchived: Boolean
+    labels: [String]
+    createdAt: String
+    updatedAt: String
+  }
+
   type ActivityEvent {
     type: ActivityEventType!
     message: String!
@@ -121,19 +140,38 @@ const typeDefs = gql`
     workDate: DateTime!
 }
 
+  input CreateNoteInput {
+    title: String
+    content: String
+    color: String
+    isPinned: Boolean
+    labels: [String!]
+  }
+
+  input UpdateNoteInput {
+    title: String
+    content: String
+    color: String
+    isPinned: Boolean
+    isArchived: Boolean
+    labels: [String!]
+  }
+
   # ==========================================
   # Queries
   # ==========================================
   type Query {
     me: User
     users: [User!]!
-    employees(status: UserStatus): [User!]!
+    employees(status: EmployeeStatus): [User!]!
     tasks(status: TaskStatus, assignedTo: ID): [Task!]!
     dailyWorkEntries(
       userId: ID
       taskId: ID
       workDate: DateTime
     ): [DailyWorkEntry!]!
+    notes(search: String, label: String): [Note!]!
+    archivedNotes(search: String, label: String): [Note!]!
   }
 
   # ==========================================
@@ -142,11 +180,19 @@ const typeDefs = gql`
   type Mutation {
     login(email: String!, password: String!): AuthPayload!
     createEmployee(input: CreateEmployeeInput!): User!
+    setEmployeeStatus(employeeId: ID!, status: EmployeeStatus!): User!
     deactivateEmployee(employeeId: ID!): User!
     reactivateEmployee(employeeId: ID!): User!
+    deleteEmployee(employeeId: ID!): Boolean!
     createTask(input: CreateTaskInput!): Task!
     updateTaskStatus(taskId: ID!, status: TaskStatus!): Task!
     createDailyWorkEntry(input: CreateDailyWorkEntryInput!): DailyWorkEntry!
+    createNote(input: CreateNoteInput!): Note!
+    updateNote(noteId: ID!, input: UpdateNoteInput!): Note!
+    deleteNote(noteId: ID!): Boolean!
+    togglePinNote(noteId: ID!): Note!
+    archiveNote(noteId: ID!): Note!
+    restoreNote(noteId: ID!): Note!
   }
 
   # ==========================================

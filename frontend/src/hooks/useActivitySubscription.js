@@ -8,6 +8,7 @@ const QUERY_NAMES_BY_EVENT = {
   EMPLOYEE_CREATED: ["Users", "Employees"],
   EMPLOYEE_DEACTIVATED: ["Users", "Employees"],
   EMPLOYEE_REACTIVATED: ["Users", "Employees"],
+  EMPLOYEE_DELETED: ["Users", "Employees", "Tasks", "DailyWorkEntries"],
   TASK_CREATED: ["Tasks"],
   TASK_STATUS_UPDATED: ["Tasks"],
   DAILY_WORK_CREATED: ["DailyWorkEntries"],

@@ -1,12 +1,16 @@
 import { useEffect } from "react";
 
 export default function ConfirmDeactivateModal({
-  employee,
+  pendingChange,
   loading,
   errorMessage,
   onClose,
   onConfirm,
 }) {
+  const employee = pendingChange?.employee || null;
+  const newStatus = pendingChange?.newStatus || null;
+  const isDeactivating = newStatus === "INACTIVE";
+
   useEffect(() => {
     if (!employee) {
       return undefined;
@@ -24,7 +28,7 @@ export default function ConfirmDeactivateModal({
     };
   }, [employee, loading, onClose]);
 
-  if (!employee) {
+  if (!employee || !newStatus) {
     return null;
   }
 
@@ -42,13 +46,15 @@ export default function ConfirmDeactivateModal({
         className="db-modal"
         role="dialog"
         aria-modal="true"
-        aria-labelledby="confirm-deactivate-title"
+        aria-labelledby="confirm-status-title"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="db-modal-header">
           <div>
-            <h3 id="confirm-deactivate-title">Deactivate Employee</h3>
-            <p>Confirm employee account deactivation.</p>
+            <h3 id="confirm-status-title">
+              {isDeactivating ? "Deactivate Employee" : "Activate Employee"}
+            </h3>
+            <p>Confirm employee account status change.</p>
           </div>
           <button
             type="button"
@@ -73,9 +79,42 @@ export default function ConfirmDeactivateModal({
             <span>{employee.email}</span>
           </div>
 
+          <div className="db-status-transition">
+            <div>
+              <span className="db-status-transition-label">Current Status</span>
+              <span
+                className={`db-status-badge ${
+                  employee.status === "ACTIVE"
+                    ? "db-status-badge--active"
+                    : "db-status-badge--inactive"
+                }`}
+              >
+                {employee.status}
+              </span>
+            </div>
+
+            <span className="db-status-arrow" aria-hidden="true">
+              →
+            </span>
+
+            <div>
+              <span className="db-status-transition-label">New Status</span>
+              <span
+                className={`db-status-badge ${
+                  newStatus === "ACTIVE"
+                    ? "db-status-badge--active"
+                    : "db-status-badge--inactive"
+                }`}
+              >
+                {newStatus}
+              </span>
+            </div>
+          </div>
+
           <p className="db-confirm-message">
-            Are you sure you want to deactivate this employee? They will no
-            longer be able to log in or access the application.
+            {isDeactivating
+              ? "Are you sure you want to deactivate this employee's account? The employee will no longer be able to log in or access the application."
+              : "Are you sure you want to activate this employee's account?"}
           </p>
         </div>
 
@@ -90,17 +129,19 @@ export default function ConfirmDeactivateModal({
           </button>
           <button
             type="button"
-            className="db-btn db-btn-danger"
+            className={`db-btn ${
+              isDeactivating ? "db-btn-danger" : "db-btn-success"
+            }`}
             onClick={onConfirm}
             disabled={loading}
           >
             {loading ? (
               <>
                 <span className="spinner spinner--white" aria-hidden="true" />
-                <span>Deactivating...</span>
+                <span>Updating...</span>
               </>
             ) : (
-              "Remove Employee"
+              "Confirm"
             )}
           </button>
         </div>

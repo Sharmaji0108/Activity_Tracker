@@ -5,6 +5,7 @@ const { GraphQLScalarType, Kind } = require("graphql");
 const User = require("../models/User");
 const Task = require("../models/Task");
 const DailyWorkEntry = require("../models/DailyWorkEntry");
+const Note = require("../models/Note");
 const typeDefs = require("./typeDefs");
 const {
   createGraphQLError,
@@ -20,6 +21,104 @@ const {
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const BCRYPT_SALT_ROUNDS = 12;
+const { NOTE_COLORS } = Note;
+
+const NOTE_COLOR_ALIASES = {
+  white: "#ffffff",
+  default: "#ffffff",
+  yellow: "#fef9c3",
+  "light yellow": "#fef9c3",
+  green: "#dcfce7",
+  "light green": "#dcfce7",
+  blue: "#dbeafe",
+  "light blue": "#dbeafe",
+  pink: "#fce7f3",
+  "light pink": "#fce7f3",
+  purple: "#f3e8ff",
+  "light purple": "#f3e8ff",
+};
+
+function normalizeNoteColor(color) {
+  if (color === undefined || color === null || color === "") {
+    return "#ffffff";
+  }
+  if (typeof color !== "string") {
+    throw createGraphQLError("Invalid note color.", "BAD_USER_INPUT");
+  }
+  const normalized = color.trim().toLowerCase();
+  if (NOTE_COLORS.includes(normalized)) {
+    return normalized;
+  }
+  if (NOTE_COLOR_ALIASES[normalized]) {
+    return NOTE_COLOR_ALIASES[normalized];
+  }
+  throw createGraphQLError("Invalid note color.", "BAD_USER_INPUT");
+}
+
+function sanitizeNoteLabels(labels) {
+  if (labels === undefined || labels === null) {
+    return [];
+  }
+  if (!Array.isArray(labels)) {
+    throw createGraphQLError("Labels must be an array of strings.", "BAD_USER_INPUT");
+  }
+  const seen = new Set();
+  const sanitized = [];
+  for (const item of labels) {
+    if (typeof item !== "string") {
+      continue;
+    }
+    const trimmed = item.trim();
+    if (!trimmed) {
+      continue;
+    }
+    const key = trimmed.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      sanitized.push(trimmed.slice(0, 40));
+    }
+    if (sanitized.length >= 20) {
+      break;
+    }
+  }
+  return sanitized;
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function buildOwnedNotesQuery({ userId, isArchived, search, label }) {
+  const filter = {
+    userId,
+    isArchived,
+  };
+
+  if (typeof label === "string" && label.trim()) {
+    filter.labels = {
+      $regex: new RegExp(`^${escapeRegex(label.trim())}$`, "i"),
+    };
+  }
+
+  if (typeof search === "string" && search.trim()) {
+    const regex = new RegExp(escapeRegex(search.trim()), "i");
+    filter.$or = [{ title: regex }, { content: regex }];
+  }
+
+  return filter;
+}
+
+async function findOwnedNoteOrThrow(noteId, authenticatedUserId) {
+  assertValidObjectId(noteId, "noteId");
+  const note = await Note.findOne({
+    _id: noteId,
+    userId: authenticatedUserId,
+  });
+  if (!note) {
+    throw createGraphQLError("Note not found.", "NOT_FOUND");
+  }
+  return note;
+}
 
 // ==========================================
 // Schema Consistency Helpers (from typeDefs)
@@ -31,7 +130,7 @@ function getEnumValuesFromTypeDefs(enumName) {
   return enumDef ? enumDef.values.map((val) => val.name.value) : [];
 }
 
-const VALID_USER_STATUSES = getEnumValuesFromTypeDefs("UserStatus");
+const VALID_EMPLOYEE_STATUSES = getEnumValuesFromTypeDefs("EmployeeStatus");
 const VALID_TASK_STATUSES = getEnumValuesFromTypeDefs("TaskStatus");
 const VALID_TASK_PRIORITIES = getEnumValuesFromTypeDefs("TaskPriority");
 
@@ -89,6 +188,79 @@ function extractId(value) {
   return String(value);
 }
 
+function getDeletedEmployeePlaceholder(fallbackDate) {
+  const timestamp = fallbackDate || new Date(0);
+  return {
+    id: "deleted-employee",
+    name: "Deleted employee",
+    email: "",
+    role: "END_USER",
+    status: "INACTIVE",
+    createdBy: null,
+    createdAt: timestamp,
+    updatedAt: timestamp,
+  };
+}
+
+async function resolveUserReference(refValue, isDeletedFlag, fallbackDate) {
+  if (isDeletedFlag || !refValue) {
+    return getDeletedEmployeePlaceholder(fallbackDate);
+  }
+  if (isPopulatedDocument(refValue, "email")) {
+    return refValue;
+  }
+  const userDoc = await User.findById(refValue);
+  if (!userDoc) {
+    return getDeletedEmployeePlaceholder(fallbackDate);
+  }
+  return userDoc;
+}
+
+async function supportsMongoTransactions() {
+  try {
+    const adminDb = mongoose.connection?.db?.admin();
+    if (!adminDb) {
+      return false;
+    }
+    const info = await adminDb.command({ hello: 1 });
+    return Boolean(info?.setName || info?.msg === "isdbgrid");
+  } catch {
+    return false;
+  }
+}
+
+async function runWithOptionalTransaction(work) {
+  const canUseTransactions = await supportsMongoTransactions();
+  if (!canUseTransactions) {
+    return work(null);
+  }
+
+  const session = await mongoose.startSession();
+  try {
+    let result;
+    try {
+      await session.withTransaction(async () => {
+        result = await work(session);
+      });
+      return result;
+    } catch (error) {
+      const msg = String(error?.message || "");
+      const isUnsupportedTxn =
+        error?.code === 20 ||
+        error?.codeName === "IllegalOperation" ||
+        msg.includes("replica set") ||
+        msg.includes("retryable writes") ||
+        msg.includes("Transaction numbers are only allowed");
+      if (!isUnsupportedTxn) {
+        throw error;
+      }
+      return work(null);
+    }
+  } finally {
+    await session.endSession();
+  }
+}
+
 // ==========================================
 // Custom Scalar: DateTime
 // ==========================================
@@ -115,10 +287,19 @@ const DateTimeScalar = new GraphQLScalarType({
   },
 });
 
-async function setEmployeeAccountStatus({ employeeId, targetStatus, context }) {
+async function setEmployeeAccountStatus({
+  employeeId,
+  targetStatus,
+  context,
+  requireChange = false,
+}) {
   const auth = await requireAuth(context);
   requireAdmin(auth);
   assertValidObjectId(employeeId, "employeeId");
+
+  if (!VALID_EMPLOYEE_STATUSES.includes(targetStatus)) {
+    throw createGraphQLError("Invalid employee status.", "BAD_USER_INPUT");
+  }
 
   if (targetStatus === "INACTIVE" && String(employeeId) === auth.userId) {
     throw createGraphQLError(
@@ -134,20 +315,21 @@ async function setEmployeeAccountStatus({ employeeId, targetStatus, context }) {
 
   if (employee.role !== "END_USER") {
     throw createGraphQLError(
-      `Only END_USER employee accounts can be ${
-        targetStatus === "INACTIVE" ? "deactivated" : "reactivated"
-      }.`,
+      "Only END_USER employee accounts can have their status updated.",
       "BAD_USER_INPUT"
     );
   }
 
   if (employee.status === targetStatus) {
-    throw createGraphQLError(
-      `Employee account is already ${
-        targetStatus === "INACTIVE" ? "inactive" : "active"
-      }.`,
-      "BAD_USER_INPUT"
-    );
+    if (requireChange) {
+      throw createGraphQLError(
+        `Employee account is already ${
+          targetStatus === "INACTIVE" ? "inactive" : "active"
+        }.`,
+        "BAD_USER_INPUT"
+      );
+    }
+    return User.findById(employee._id).populate("createdBy");
   }
 
   employee.status = targetStatus;
@@ -197,7 +379,7 @@ const resolvers = {
 
       const filter = { role: "END_USER" };
       if (status !== undefined && status !== null) {
-        if (!VALID_USER_STATUSES.includes(status)) {
+        if (!VALID_EMPLOYEE_STATUSES.includes(status)) {
           throw createGraphQLError("Invalid employee status.", "BAD_USER_INPUT");
         }
         filter.status = status;
@@ -288,6 +470,30 @@ const resolvers = {
         .populate("taskId")
         .populate("createdBy")
         .sort({ workDate: -1, createdAt: -1 });
+    },
+
+    notes: async (_, { search, label } = {}, context) => {
+      const auth = await requireAuth(context);
+      const filter = buildOwnedNotesQuery({
+        userId: auth.userId,
+        isArchived: false,
+        search,
+        label,
+      });
+
+      return Note.find(filter).sort({ isPinned: -1, updatedAt: -1 });
+    },
+
+    archivedNotes: async (_, { search, label } = {}, context) => {
+      const auth = await requireAuth(context);
+      const filter = buildOwnedNotesQuery({
+        userId: auth.userId,
+        isArchived: true,
+        search,
+        label,
+      });
+
+      return Note.find(filter).sort({ updatedAt: -1 });
     },
   },
 
@@ -401,11 +607,20 @@ const resolvers = {
       return createdEmployee;
     },
 
+    setEmployeeStatus: async (_, { employeeId, status }, context) =>
+      setEmployeeAccountStatus({
+        employeeId,
+        targetStatus: status,
+        context,
+        requireChange: false,
+      }),
+
     deactivateEmployee: async (_, { employeeId }, context) =>
       setEmployeeAccountStatus({
         employeeId,
         targetStatus: "INACTIVE",
         context,
+        requireChange: true,
       }),
 
     reactivateEmployee: async (_, { employeeId }, context) =>
@@ -413,7 +628,85 @@ const resolvers = {
         employeeId,
         targetStatus: "ACTIVE",
         context,
+        requireChange: true,
       }),
+
+    deleteEmployee: async (_, { employeeId }, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+      assertValidObjectId(employeeId, "employeeId");
+
+      if (String(employeeId) === auth.userId) {
+        throw createGraphQLError(
+          "Administrators cannot delete their own account.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      const employee = await User.findById(employeeId);
+      if (!employee) {
+        throw createGraphQLError("Employee not found.", "NOT_FOUND");
+      }
+
+      if (employee.role !== "END_USER") {
+        throw createGraphQLError(
+          "Only END_USER employee accounts can be deleted.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      await runWithOptionalTransaction(async (session) => {
+        const sessionOptions = session ? { session } : {};
+
+        const deletedUser = await User.findOneAndDelete(
+          { _id: employee._id, role: "END_USER" },
+          sessionOptions
+        );
+
+        if (!deletedUser) {
+          throw createGraphQLError("Employee not found.", "NOT_FOUND");
+        }
+
+        await Task.updateMany(
+          { assignedTo: employee._id },
+          { $set: { assignedTo: null, assignedToDeleted: true } },
+          sessionOptions
+        );
+
+        await Task.updateMany(
+          { createdBy: employee._id },
+          { $set: { createdBy: null, createdByDeleted: true } },
+          sessionOptions
+        );
+
+        await DailyWorkEntry.updateMany(
+          { userId: employee._id },
+          { $set: { userId: null, userDeleted: true } },
+          sessionOptions
+        );
+
+        await DailyWorkEntry.updateMany(
+          { createdBy: employee._id },
+          { $set: { createdBy: null, createdByDeleted: true } },
+          sessionOptions
+        );
+
+        await User.updateMany(
+          { createdBy: employee._id },
+          { $set: { createdBy: null } },
+          sessionOptions
+        );
+      });
+
+      await publishActivityEvent({
+        type: ACTIVITY_EVENT_TYPES.EMPLOYEE_DELETED,
+        message: "An employee account was permanently deleted.",
+        targetUserId: null,
+        user: null,
+      });
+
+      return true;
+    },
 
     createTask: async (_, { input }, context) => {
       const auth = await requireAuth(context);
@@ -647,6 +940,137 @@ const resolvers = {
 
       return createdEntry;
     },
+
+    createNote: async (_, { input }, context) => {
+      const auth = await requireAuth(context);
+      if (!input || typeof input !== "object") {
+        throw createGraphQLError("Note input is required.", "BAD_USER_INPUT");
+      }
+
+      const title =
+        typeof input.title === "string" ? input.title.trim() : "";
+      const content =
+        typeof input.content === "string" ? input.content : "";
+
+      if (!title && !content.trim()) {
+        throw createGraphQLError(
+          "Please provide a note title or content.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      const color = normalizeNoteColor(input.color);
+      const labels = sanitizeNoteLabels(input.labels);
+      const isPinned = Boolean(input.isPinned);
+
+      return Note.create({
+        userId: auth.userId,
+        title,
+        content,
+        color,
+        isPinned,
+        isArchived: false,
+        labels,
+      });
+    },
+
+    updateNote: async (_, { noteId, input }, context) => {
+      const auth = await requireAuth(context);
+      if (!input || typeof input !== "object") {
+        throw createGraphQLError(
+          "Note update input is required.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      const note = await findOwnedNoteOrThrow(noteId, auth.userId);
+
+      const nextTitle =
+        input.title !== undefined
+          ? typeof input.title === "string"
+            ? input.title.trim()
+            : ""
+          : note.title;
+      const nextContent =
+        input.content !== undefined
+          ? typeof input.content === "string"
+            ? input.content
+            : ""
+          : note.content;
+
+      if (!nextTitle && !nextContent.trim()) {
+        throw createGraphQLError(
+          "Note must have a title or content.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      note.title = nextTitle;
+      note.content = nextContent;
+
+      if (input.color !== undefined) {
+        note.color = normalizeNoteColor(input.color);
+      }
+      if (input.isPinned !== undefined) {
+        note.isPinned = Boolean(input.isPinned);
+      }
+      if (input.isArchived !== undefined) {
+        note.isArchived = Boolean(input.isArchived);
+        if (note.isArchived) {
+          note.isPinned = false;
+        }
+      }
+      if (input.labels !== undefined) {
+        note.labels = sanitizeNoteLabels(input.labels);
+      }
+
+      await note.save();
+      return note;
+    },
+
+    deleteNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      assertValidObjectId(noteId, "noteId");
+
+      const deletedNote = await Note.findOneAndDelete({
+        _id: noteId,
+        userId: auth.userId,
+      });
+
+      if (!deletedNote) {
+        throw createGraphQLError("Note not found.", "NOT_FOUND");
+      }
+
+      return true;
+    },
+
+    togglePinNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      const note = await findOwnedNoteOrThrow(noteId, auth.userId);
+
+      note.isPinned = !note.isPinned;
+      await note.save();
+      return note;
+    },
+
+    archiveNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      const note = await findOwnedNoteOrThrow(noteId, auth.userId);
+
+      note.isArchived = true;
+      note.isPinned = false;
+      await note.save();
+      return note;
+    },
+
+    restoreNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      const note = await findOwnedNoteOrThrow(noteId, auth.userId);
+
+      note.isArchived = false;
+      await note.save();
+      return note;
+    },
   },
 
   Subscription: {
@@ -676,28 +1100,28 @@ const resolvers = {
 
   Task: {
     id: (parent) => parent.id || parent._id?.toString(),
-    createdBy: async (parent) => {
-      if (isPopulatedDocument(parent.createdBy, "email")) {
-        return parent.createdBy;
-      }
-      return User.findById(parent.createdBy);
-    },
-    assignedTo: async (parent) => {
-      if (isPopulatedDocument(parent.assignedTo, "email")) {
-        return parent.assignedTo;
-      }
-      return User.findById(parent.assignedTo);
-    },
+    createdBy: async (parent) =>
+      resolveUserReference(
+        parent.createdBy,
+        parent.createdByDeleted,
+        parent.createdAt
+      ),
+    assignedTo: async (parent) =>
+      resolveUserReference(
+        parent.assignedTo,
+        parent.assignedToDeleted,
+        parent.createdAt
+      ),
   },
 
   DailyWorkEntry: {
     id: (parent) => parent.id || parent._id?.toString(),
-    user: async (parent) => {
-      if (isPopulatedDocument(parent.userId, "email")) {
-        return parent.userId;
-      }
-      return User.findById(parent.userId);
-    },
+    user: async (parent) =>
+      resolveUserReference(
+        parent.userId,
+        parent.userDeleted,
+        parent.createdAt
+      ),
     task: async (parent) => {
       if (!parent.taskId) {
         return null;
@@ -707,12 +1131,21 @@ const resolvers = {
       }
       return Task.findById(parent.taskId);
     },
-    createdBy: async (parent) => {
-      if (isPopulatedDocument(parent.createdBy, "email")) {
-        return parent.createdBy;
-      }
-      return User.findById(parent.createdBy);
-    },
+    createdBy: async (parent) =>
+      resolveUserReference(
+        parent.createdBy,
+        parent.createdByDeleted,
+        parent.createdAt
+      ),
+  },
+
+  Note: {
+    id: (parent) => parent.id || parent._id?.toString(),
+    userId: (parent) => extractId(parent.userId),
+    createdAt: (parent) =>
+      parent.createdAt ? new Date(parent.createdAt).toISOString() : null,
+    updatedAt: (parent) =>
+      parent.updatedAt ? new Date(parent.updatedAt).toISOString() : null,
   },
 };
 

@@ -1,11 +1,12 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@apollo/client";
 import ConfirmDeactivateModal from "../components/ConfirmDeactivateModal";
+import ConfirmDeleteEmployeeModal from "../components/ConfirmDeleteEmployeeModal";
 import CreateEmployeeModal from "../components/CreateEmployeeModal";
 import { getUserInitials } from "../components/Navbar";
 import {
-  DEACTIVATE_EMPLOYEE_MUTATION,
-  REACTIVATE_EMPLOYEE_MUTATION,
+  DELETE_EMPLOYEE_MUTATION,
+  SET_EMPLOYEE_STATUS_MUTATION,
 } from "../graphql/mutations";
 import { EMPLOYEES_QUERY } from "../graphql/queries";
 
@@ -14,6 +15,8 @@ const STATUS_FILTERS = [
   { label: "Active Employees", value: "ACTIVE" },
   { label: "Inactive Employees", value: "INACTIVE" },
 ];
+
+const EMPLOYEE_STATUS_OPTIONS = ["ACTIVE", "INACTIVE"];
 
 function formatDate(dateValue) {
   if (!dateValue) {
@@ -48,9 +51,12 @@ export default function Employees() {
   const [statusFilter, setStatusFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [employeeToDeactivate, setEmployeeToDeactivate] = useState(null);
-  const [deactivateError, setDeactivateError] = useState("");
-  const [reactivatingId, setReactivatingId] = useState(null);
+  const [pendingStatusChange, setPendingStatusChange] = useState(null);
+  const [statusModalError, setStatusModalError] = useState("");
+  const [pendingDeleteEmployee, setPendingDeleteEmployee] = useState(null);
+  const [deleteModalError, setDeleteModalError] = useState("");
+  const [updatingEmployeeId, setUpdatingEmployeeId] = useState(null);
+  const [deletingEmployeeId, setDeletingEmployeeId] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const queryVariables = useMemo(
@@ -58,23 +64,58 @@ export default function Employees() {
     [statusFilter]
   );
 
+  // Unfiltered query keeps All / Active / Inactive counts accurate across filter switches and mutations.
+  const { data: allEmployeesData, refetch: refetchAllEmployees } = useQuery(
+    EMPLOYEES_QUERY,
+    {
+      fetchPolicy: "cache-and-network",
+    }
+  );
+
   const { data, loading, error, refetch } = useQuery(EMPLOYEES_QUERY, {
     variables: queryVariables,
     fetchPolicy: "cache-and-network",
   });
 
-  const [deactivateEmployee, { loading: deactivating }] = useMutation(
-    DEACTIVATE_EMPLOYEE_MUTATION,
+  const [setEmployeeStatus, { loading: updatingStatus }] = useMutation(
+    SET_EMPLOYEE_STATUS_MUTATION,
     {
       refetchQueries: ["Users", "Employees"],
       awaitRefetchQueries: true,
     }
   );
 
-  const [reactivateEmployee] = useMutation(REACTIVATE_EMPLOYEE_MUTATION, {
-    refetchQueries: ["Users", "Employees"],
-    awaitRefetchQueries: true,
-  });
+  const [deleteEmployee, { loading: deletingEmployee }] = useMutation(
+    DELETE_EMPLOYEE_MUTATION,
+    {
+      update(cache, { data: mutationData }, { variables }) {
+        if (!mutationData?.deleteEmployee || !variables?.employeeId) {
+          return;
+        }
+        const evictedId = cache.identify({
+          __typename: "User",
+          id: variables.employeeId,
+        });
+        if (evictedId) {
+          cache.evict({ id: evictedId });
+          cache.gc();
+        }
+      },
+      refetchQueries: ["Users", "Employees", "Tasks", "DailyWorkEntries"],
+      awaitRefetchQueries: true,
+    }
+  );
+
+  const employeeCounts = useMemo(() => {
+    const allList = (allEmployeesData?.employees || []).filter(
+      (user) => user.role === "END_USER"
+    );
+    return {
+      all: allList.length,
+      ACTIVE: allList.filter((u) => u.status === "ACTIVE").length,
+      INACTIVE: allList.filter((u) => u.status === "INACTIVE").length,
+    };
+  }, [allEmployeesData]);
 
   const employees = useMemo(() => {
     const list = data?.employees || [];
@@ -104,58 +145,112 @@ export default function Employees() {
     });
   };
 
-  const handleConfirmDeactivate = async () => {
-    if (!employeeToDeactivate) {
+  const handleDropdownChange = (employee, newStatus) => {
+    if (
+      updatingStatus ||
+      deletingEmployee ||
+      updatingEmployeeId === employee.id ||
+      deletingEmployeeId === employee.id ||
+      newStatus === employee.status
+    ) {
       return;
     }
 
-    setDeactivateError("");
+    setStatusModalError("");
+    setFeedback({ type: "", message: "" });
+    setPendingStatusChange({ employee, newStatus });
+  };
+
+  const handleOpenDeleteModal = (employee) => {
+    if (
+      updatingStatus ||
+      deletingEmployee ||
+      updatingEmployeeId === employee.id ||
+      deletingEmployeeId === employee.id
+    ) {
+      return;
+    }
+
+    setDeleteModalError("");
+    setFeedback({ type: "", message: "" });
+    setPendingDeleteEmployee(employee);
+  };
+
+  const handleConfirmDeleteEmployee = async () => {
+    if (!pendingDeleteEmployee || deletingEmployee || updatingStatus) {
+      return;
+    }
+
+    const targetEmployee = pendingDeleteEmployee;
+    setDeleteModalError("");
+    setDeletingEmployeeId(targetEmployee.id);
 
     try {
-      const { data: result } = await deactivateEmployee({
-        variables: { employeeId: employeeToDeactivate.id },
+      const { data: result } = await deleteEmployee({
+        variables: {
+          employeeId: targetEmployee.id,
+        },
       });
 
-      const deactivated = result?.deactivateEmployee;
-      setEmployeeToDeactivate(null);
+      if (!result?.deleteEmployee) {
+        setDeleteModalError(
+          "Unable to permanently delete this employee. Please try again."
+        );
+        return;
+      }
+
+      setPendingDeleteEmployee(null);
       setFeedback({
         type: "success",
-        message: `${deactivated?.name || "Employee"} has been deactivated.`,
+        message: `${targetEmployee.name} (${targetEmployee.email}) has been permanently deleted.`,
       });
     } catch (err) {
-      setDeactivateError(
+      setDeleteModalError(
         getFriendlyError(
           err,
-          "Unable to deactivate employee. Please try again."
+          "Unable to permanently delete this employee. Please try again."
         )
       );
+    } finally {
+      setDeletingEmployeeId(null);
     }
   };
 
-  const handleReactivate = async (employee) => {
-    setFeedback({ type: "", message: "" });
-    setReactivatingId(employee.id);
+  const handleConfirmStatusChange = async () => {
+    if (!pendingStatusChange || updatingStatus) {
+      return;
+    }
+
+    const { employee, newStatus } = pendingStatusChange;
+    setStatusModalError("");
+    setUpdatingEmployeeId(employee.id);
 
     try {
-      const { data: result } = await reactivateEmployee({
-        variables: { employeeId: employee.id },
+      const { data: result } = await setEmployeeStatus({
+        variables: {
+          employeeId: employee.id,
+          status: newStatus,
+        },
       });
 
-      const reactivated = result?.reactivateEmployee;
+      const updated = result?.setEmployeeStatus;
+      const updatedName = updated?.name || employee.name;
+      const updatedStatus = updated?.status || newStatus;
+
+      setPendingStatusChange(null);
       setFeedback({
         type: "success",
-        message: `${reactivated?.name || employee.name} has been reactivated.`,
+        message: `${updatedName}'s account status has been updated to ${updatedStatus}.`,
       });
     } catch (err) {
-      setFeedback({
-        type: "error",
-        message: getFriendlyError(
+      setStatusModalError(
+        getFriendlyError(
           err,
-          "Unable to reactivate employee. Please try again."
-        ),
-      });
+          "Unable to update employee status. Please try again."
+        )
+      );
     } finally {
-      setReactivatingId(null);
+      setUpdatingEmployeeId(null);
     }
   };
 
@@ -173,7 +268,10 @@ export default function Employees() {
           <button
             type="button"
             className="db-btn db-btn-secondary"
-            onClick={() => refetch()}
+            onClick={() => {
+              refetch();
+              refetchAllEmployees();
+            }}
             disabled={loading}
           >
             <svg
@@ -243,23 +341,34 @@ export default function Employees() {
       )}
 
       <section className="db-section-card">
-        <div className="db-filter-tabs" role="tablist" aria-label="Employee status filter">
-          {STATUS_FILTERS.map((filterOption) => (
-            <button
-              key={filterOption.label}
-              type="button"
-              role="tab"
-              aria-selected={statusFilter === filterOption.value}
-              className={`db-filter-tab ${
-                statusFilter === filterOption.value
-                  ? "db-filter-tab--active"
-                  : ""
-              }`}
-              onClick={() => setStatusFilter(filterOption.value)}
-            >
-              {filterOption.label}
-            </button>
-          ))}
+        <div
+          className="db-filter-tabs"
+          role="tablist"
+          aria-label="Employee status filter"
+        >
+          {STATUS_FILTERS.map((filterOption) => {
+            const count = filterOption.value
+              ? employeeCounts[filterOption.value]
+              : employeeCounts.all;
+
+            return (
+              <button
+                key={filterOption.label}
+                type="button"
+                role="tab"
+                aria-selected={statusFilter === filterOption.value}
+                className={`db-filter-tab ${
+                  statusFilter === filterOption.value
+                    ? "db-filter-tab--active"
+                    : ""
+                }`}
+                onClick={() => setStatusFilter(filterOption.value)}
+              >
+                <span>{filterOption.label}</span>
+                <span className="db-filter-tab-count">{count}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="db-toolbar">
@@ -345,15 +454,21 @@ export default function Employees() {
                   <th>Employee Name</th>
                   <th>Email</th>
                   <th>Role</th>
-                  <th>Account Status</th>
-                  <th>Date Added</th>
+                  <th>Status</th>
+                  <th>Created At</th>
                   <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredEmployees.map((employee) => {
                   const isActive = employee.status === "ACTIVE";
-                  const isReactivating = reactivatingId === employee.id;
+                  const isRowUpdating = updatingEmployeeId === employee.id;
+                  const isRowDeleting = deletingEmployeeId === employee.id;
+                  const isRowBusy =
+                    updatingStatus ||
+                    deletingEmployee ||
+                    isRowUpdating ||
+                    isRowDeleting;
 
                   return (
                     <tr key={employee.id}>
@@ -374,43 +489,57 @@ export default function Employees() {
                       <td data-label="Role">
                         <span className="db-role-pill">{employee.role}</span>
                       </td>
-                      <td data-label="Account Status">
-                        <span
-                          className={`db-status-badge ${
+                      <td data-label="Status">
+                        <select
+                          className={`db-status-dropdown ${
                             isActive
-                              ? "db-status-badge--active"
-                              : "db-status-badge--inactive"
+                              ? "db-status-dropdown--active"
+                              : "db-status-dropdown--inactive"
                           }`}
+                          value={employee.status}
+                          disabled={isRowBusy}
+                          onChange={(e) =>
+                            handleDropdownChange(employee, e.target.value)
+                          }
+                          aria-label={`Account status for ${employee.name}`}
                         >
-                          {employee.status}
-                        </span>
+                          {EMPLOYEE_STATUS_OPTIONS.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))}
+                        </select>
                       </td>
-                      <td data-label="Date Added" className="db-table-muted">
+                      <td data-label="Created At" className="db-table-muted">
                         {formatDate(employee.createdAt)}
                       </td>
                       <td data-label="Actions">
-                        {isActive ? (
-                          <button
-                            type="button"
-                            className="db-btn db-btn-danger-outline db-btn-sm"
-                            onClick={() => {
-                              setDeactivateError("");
-                              setFeedback({ type: "", message: "" });
-                              setEmployeeToDeactivate(employee);
-                            }}
+                        <button
+                          type="button"
+                          className="db-icon-btn db-icon-btn--danger"
+                          title="Permanently Remove Employee"
+                          aria-label={`Permanently Remove Employee (${employee.name})`}
+                          disabled={isRowBusy}
+                          onClick={() => handleOpenDeleteModal(employee)}
+                        >
+                          <svg
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="currentColor"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            aria-hidden="true"
                           >
-                            Remove Employee
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            className="db-btn db-btn-success-outline db-btn-sm"
-                            onClick={() => handleReactivate(employee)}
-                            disabled={isReactivating}
-                          >
-                            {isReactivating ? "Reactivating..." : "Reactivate"}
-                          </button>
-                        )}
+                            <polyline points="3 6 5 6 21 6" />
+                            <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                            <path d="M10 11v6" />
+                            <path d="M14 11v6" />
+                            <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+                          </svg>
+                        </button>
                       </td>
                     </tr>
                   );
@@ -428,16 +557,29 @@ export default function Employees() {
       />
 
       <ConfirmDeactivateModal
-        employee={employeeToDeactivate}
-        loading={deactivating}
-        errorMessage={deactivateError}
+        pendingChange={pendingStatusChange}
+        loading={updatingStatus}
+        errorMessage={statusModalError}
         onClose={() => {
-          if (!deactivating) {
-            setEmployeeToDeactivate(null);
-            setDeactivateError("");
+          if (!updatingStatus) {
+            setPendingStatusChange(null);
+            setStatusModalError("");
           }
         }}
-        onConfirm={handleConfirmDeactivate}
+        onConfirm={handleConfirmStatusChange}
+      />
+
+      <ConfirmDeleteEmployeeModal
+        employee={pendingDeleteEmployee}
+        loading={deletingEmployee}
+        errorMessage={deleteModalError}
+        onClose={() => {
+          if (!deletingEmployee) {
+            setPendingDeleteEmployee(null);
+            setDeleteModalError("");
+          }
+        }}
+        onConfirm={handleConfirmDeleteEmployee}
       />
     </>
   );
