@@ -14,23 +14,18 @@ const { requireAuth } = require("./graphql/auth");
 
 const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://activity-tracker-opal.vercel.app",
+  "http://localhost:5173",
+];
+
 function getAllowedOrigins() {
-  const configured = process.env.FRONTEND_URL;
-  if (configured && configured.trim()) {
-    return configured
-      .split(",")
-      .map((origin) => origin.trim().replace(/\/+$/, ""))
-      .filter(Boolean);
-  }
+  const envOrigins = (process.env.FRONTEND_URL || "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
 
-  if (process.env.NODE_ENV === "production") {
-    console.warn(
-      "Warning: FRONTEND_URL is not set in production. Cross-origin browser requests will be blocked."
-    );
-    return [];
-  }
-
-  return ["http://localhost:5173", "http://127.0.0.1:5173"];
+  return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...envOrigins]));
 }
 
 function applySecurityAndCorsHeaders(req, res, allowedOrigins) {
@@ -47,12 +42,14 @@ function applySecurityAndCorsHeaders(req, res, allowedOrigins) {
 
   if (allowedOrigins.includes(requestOrigin)) {
     res.setHeader("Access-Control-Allow-Origin", requestOrigin);
+    res.setHeader("Access-Control-Allow-Credentials", "true");
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
       "Content-Type, Authorization, Accept, Cache-Control, Last-Event-ID"
     );
+    res.setHeader("Access-Control-Max-Age", "86400");
     return true;
   }
 
