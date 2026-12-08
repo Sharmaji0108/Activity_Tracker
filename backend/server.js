@@ -17,10 +17,11 @@ const MAX_BODY_BYTES = 10 * 1024 * 1024; // 10 MB
 const DEFAULT_ALLOWED_ORIGINS = [
   "https://activity-tracker-opal.vercel.app",
   "http://localhost:5173",
+  "https://studio.apollographql.com",
 ];
 
 function getAllowedOrigins() {
-  const envOrigins = (process.env.FRONTEND_URL || "")
+  const envOrigins = (process.env.FRONTEND_URL || "", process.env.APOLLO_STUDIO_ORIGIN || "")
     .split(",")
     .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
