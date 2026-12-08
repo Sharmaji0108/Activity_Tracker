@@ -21,7 +21,14 @@ const DEFAULT_ALLOWED_ORIGINS = [
 ];
 
 function getAllowedOrigins() {
-  const envOrigins = (process.env.FRONTEND_URL || "", process.env.APOLLO_STUDIO_ORIGIN || "")
+  const rawEnvOrigins = [
+    process.env.FRONTEND_URL,
+    process.env.APOLLO_STUDIO_ORIGIN,
+  ]
+    .filter(Boolean)
+    .join(",");
+
+  const envOrigins = rawEnvOrigins
     .split(",")
     .map((origin) => origin.trim().replace(/\/+$/, ""))
     .filter(Boolean);
@@ -34,12 +41,16 @@ function applySecurityAndCorsHeaders(req, res, allowedOrigins) {
   res.setHeader("Referrer-Policy", "no-referrer");
 
   const requestOrigin = req.headers.origin
-    ? req.headers.origin.replace(/\/+$/, "")
+    ? req.headers.origin.trim().replace(/\/+$/, "")
     : null;
 
   if (!requestOrigin) {
     return true;
   }
+
+  console.log("CORS Request Origin:", requestOrigin);
+  console.log("CORS Allowed Origins:", allowedOrigins);
+  console.log("CORS Origin Accepted:", allowedOrigins.includes(requestOrigin));
 
   if (allowedOrigins.includes(requestOrigin)) {
     res.setHeader("Access-Control-Allow-Origin", requestOrigin);
@@ -48,7 +59,7 @@ function applySecurityAndCorsHeaders(req, res, allowedOrigins) {
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     res.setHeader(
       "Access-Control-Allow-Headers",
-      "Content-Type, Authorization, Accept, Cache-Control, Last-Event-ID"
+      "Content-Type, Authorization, Accept, Cache-Control, Last-Event-ID, apollographql-client-name, apollographql-client-version, x-apollo-operation-name, apollo-require-preflight"
     );
     res.setHeader("Access-Control-Max-Age", "86400");
     return true;
