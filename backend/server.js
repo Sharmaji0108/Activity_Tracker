@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const http = require("http");
+const zlib = require("zlib");
 const mongoose = require("mongoose");
 const { ApolloServer, HeaderMap } = require("@apollo/server");
 const {
@@ -76,27 +77,84 @@ function readJsonBody(req) {
       return;
     }
 
-    let raw = "";
+    const chunks = [];
     let bytes = 0;
+    let settled = false;
 
-    req.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > MAX_BODY_BYTES) {
-        const err = new Error("Request body too large.");
-        err.statusCode = 413;
-        req.destroy(err);
-        reject(err);
+    const fail = (message, statusCode) => {
+      if (settled) {
         return;
       }
-      raw += chunk;
+      settled = true;
+      const err = new Error(message);
+      err.statusCode = statusCode;
+      reject(err);
+    };
+
+    req.on("data", (chunk) => {
+      if (settled) {
+        return;
+      }
+      const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), "utf8");
+      bytes += buf.length;
+      if (bytes > MAX_BODY_BYTES) {
+        fail("Request body too large.", 413);
+        req.destroy();
+        return;
+      }
+      chunks.push(buf);
     });
 
-    req.once("error", reject);
+    req.once("error", (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
     req.once("end", () => {
-      if (!raw.trim()) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+
+      if (chunks.length === 0) {
         resolve(undefined);
         return;
       }
+
+      let buffer = Buffer.concat(chunks);
+      const encoding = (req.headers["content-encoding"] || "")
+        .toLowerCase()
+        .trim();
+
+      try {
+        if (encoding === "gzip") {
+          buffer = zlib.gunzipSync(buffer);
+        } else if (encoding === "deflate") {
+          buffer = zlib.inflateSync(buffer);
+        } else if (encoding === "br") {
+          buffer = zlib.brotliDecompressSync(buffer);
+        }
+      } catch {
+        const err = new Error("Invalid compressed request body.");
+        err.statusCode = 400;
+        reject(err);
+        return;
+      }
+
+      const raw = buffer.toString("utf8").replace(/^\uFEFF/, "").trim();
+      if (!raw) {
+        resolve(undefined);
+        return;
+      }
+
+      const contentType = (req.headers["content-type"] || "").toLowerCase();
+      if (contentType.includes("application/graphql")) {
+        resolve({ query: raw });
+        return;
+      }
+
       try {
         resolve(JSON.parse(raw));
       } catch {
@@ -298,7 +356,7 @@ const startServer = async () => {
 
     apolloServer = new ApolloServer({
       schema,
-      introspection: !isProduction,
+      introspection: process.env.DISABLE_INTROSPECTION !== "true",
       formatError: (formattedError) => {
         if (
           isProduction &&
