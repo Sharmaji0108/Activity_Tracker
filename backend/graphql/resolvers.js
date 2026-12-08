@@ -31,6 +31,7 @@ function getEnumValuesFromTypeDefs(enumName) {
   return enumDef ? enumDef.values.map((val) => val.name.value) : [];
 }
 
+const VALID_USER_STATUSES = getEnumValuesFromTypeDefs("UserStatus");
 const VALID_TASK_STATUSES = getEnumValuesFromTypeDefs("TaskStatus");
 const VALID_TASK_PRIORITIES = getEnumValuesFromTypeDefs("TaskPriority");
 
@@ -114,6 +115,63 @@ const DateTimeScalar = new GraphQLScalarType({
   },
 });
 
+async function setEmployeeAccountStatus({ employeeId, targetStatus, context }) {
+  const auth = await requireAuth(context);
+  requireAdmin(auth);
+  assertValidObjectId(employeeId, "employeeId");
+
+  if (targetStatus === "INACTIVE" && String(employeeId) === auth.userId) {
+    throw createGraphQLError(
+      "Administrators cannot deactivate their own account.",
+      "BAD_USER_INPUT"
+    );
+  }
+
+  const employee = await User.findById(employeeId);
+  if (!employee) {
+    throw createGraphQLError("Employee not found.", "NOT_FOUND");
+  }
+
+  if (employee.role !== "END_USER") {
+    throw createGraphQLError(
+      `Only END_USER employee accounts can be ${
+        targetStatus === "INACTIVE" ? "deactivated" : "reactivated"
+      }.`,
+      "BAD_USER_INPUT"
+    );
+  }
+
+  if (employee.status === targetStatus) {
+    throw createGraphQLError(
+      `Employee account is already ${
+        targetStatus === "INACTIVE" ? "inactive" : "active"
+      }.`,
+      "BAD_USER_INPUT"
+    );
+  }
+
+  employee.status = targetStatus;
+  await employee.save();
+
+  const updatedEmployee = await User.findById(employee._id).populate(
+    "createdBy"
+  );
+
+  await publishActivityEvent({
+    type:
+      targetStatus === "INACTIVE"
+        ? ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED
+        : ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED,
+    message: `Employee ${updatedEmployee.name} was ${
+      targetStatus === "INACTIVE" ? "deactivated" : "reactivated"
+    }.`,
+    targetUserId: null,
+    user: updatedEmployee,
+  });
+
+  return updatedEmployee;
+}
+
 // ==========================================
 // Resolvers
 // ==========================================
@@ -131,6 +189,21 @@ const resolvers = {
       requireAdmin(auth);
 
       return User.find().populate("createdBy").sort({ createdAt: -1 });
+    },
+
+    employees: async (_, { status } = {}, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+
+      const filter = { role: "END_USER" };
+      if (status !== undefined && status !== null) {
+        if (!VALID_USER_STATUSES.includes(status)) {
+          throw createGraphQLError("Invalid employee status.", "BAD_USER_INPUT");
+        }
+        filter.status = status;
+      }
+
+      return User.find(filter).populate("createdBy").sort({ createdAt: -1 });
     },
 
     tasks: async (_, { status, assignedTo } = {}, context) => {
@@ -252,7 +325,7 @@ const resolvers = {
 
       if (userWithPassword.status !== "ACTIVE") {
         throw createGraphQLError(
-          "Your account is inactive. Please contact an administrator.",
+          "Your account has been deactivated. Please contact your administrator.",
           "FORBIDDEN"
         );
       }
@@ -327,6 +400,20 @@ const resolvers = {
 
       return createdEmployee;
     },
+
+    deactivateEmployee: async (_, { employeeId }, context) =>
+      setEmployeeAccountStatus({
+        employeeId,
+        targetStatus: "INACTIVE",
+        context,
+      }),
+
+    reactivateEmployee: async (_, { employeeId }, context) =>
+      setEmployeeAccountStatus({
+        employeeId,
+        targetStatus: "ACTIVE",
+        context,
+      }),
 
     createTask: async (_, { input }, context) => {
       const auth = await requireAuth(context);

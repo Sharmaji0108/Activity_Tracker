@@ -5,7 +5,9 @@ import { useAuth } from "../context/AuthContext";
 import { ACTIVITY_UPDATED_SUBSCRIPTION } from "../graphql/subscriptions";
 
 const QUERY_NAMES_BY_EVENT = {
-  EMPLOYEE_CREATED: ["Users"],
+  EMPLOYEE_CREATED: ["Users", "Employees"],
+  EMPLOYEE_DEACTIVATED: ["Users", "Employees"],
+  EMPLOYEE_REACTIVATED: ["Users", "Employees"],
   TASK_CREATED: ["Tasks"],
   TASK_STATUS_UPDATED: ["Tasks"],
   DAILY_WORK_CREATED: ["DailyWorkEntries"],

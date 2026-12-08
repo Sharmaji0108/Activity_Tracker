@@ -28,6 +28,32 @@ export const CREATE_EMPLOYEE_MUTATION = gql`
   }
 `;
 
+export const DEACTIVATE_EMPLOYEE_MUTATION = gql`
+  mutation DeactivateEmployee($employeeId: ID!) {
+    deactivateEmployee(employeeId: $employeeId) {
+      id
+      name
+      email
+      role
+      status
+      createdAt
+    }
+  }
+`;
+
+export const REACTIVATE_EMPLOYEE_MUTATION = gql`
+  mutation ReactivateEmployee($employeeId: ID!) {
+    reactivateEmployee(employeeId: $employeeId) {
+      id
+      name
+      email
+      role
+      status
+      createdAt
+    }
+  }
+`;
+
 export const CREATE_TASK_MUTATION = gql`
   mutation CreateTask($input: CreateTaskInput!) {
     createTask(input: $input) {

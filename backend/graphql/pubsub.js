@@ -12,6 +12,8 @@ const ACTIVITY_UPDATED_TOPIC = "ACTIVITY_UPDATED";
 
 const ACTIVITY_EVENT_TYPES = {
   EMPLOYEE_CREATED: "EMPLOYEE_CREATED",
+  EMPLOYEE_DEACTIVATED: "EMPLOYEE_DEACTIVATED",
+  EMPLOYEE_REACTIVATED: "EMPLOYEE_REACTIVATED",
   TASK_CREATED: "TASK_CREATED",
   TASK_STATUS_UPDATED: "TASK_STATUS_UPDATED",
   DAILY_WORK_CREATED: "DAILY_WORK_CREATED",
@@ -110,7 +112,11 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
         }
 
         if (currentAuth.role === "END_USER") {
-          if (event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED) {
+          if (
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED ||
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED ||
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED
+        ) {
             continue;
           }
           if (targetUserId && targetUserId === currentAuth.userId) {

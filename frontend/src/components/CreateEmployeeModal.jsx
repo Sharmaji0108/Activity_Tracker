@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { useMutation } from "@apollo/client";
 import { CREATE_EMPLOYEE_MUTATION } from "../graphql/mutations";
-import { USERS_QUERY } from "../graphql/queries";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -40,7 +39,7 @@ export default function CreateEmployeeModal({ isOpen, onClose, onSuccess }) {
   const [submitError, setSubmitError] = useState("");
 
   const [createEmployee, { loading }] = useMutation(CREATE_EMPLOYEE_MUTATION, {
-    refetchQueries: [{ query: USERS_QUERY }],
+    refetchQueries: ["Users", "Employees"],
     awaitRefetchQueries: true,
   });
 

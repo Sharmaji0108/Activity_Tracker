@@ -100,7 +100,7 @@ async function requireAuth(context) {
 
   if (user.status !== "ACTIVE") {
     throw createGraphQLError(
-      "User account is inactive. Access denied.",
+      "Your account has been deactivated. Please contact your administrator.",
       "FORBIDDEN"
     );
   }

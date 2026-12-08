@@ -1,8 +1,19 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@apollo/client";
+import { useMutation, useQuery } from "@apollo/client";
+import ConfirmDeactivateModal from "../components/ConfirmDeactivateModal";
 import CreateEmployeeModal from "../components/CreateEmployeeModal";
 import { getUserInitials } from "../components/Navbar";
-import { USERS_QUERY } from "../graphql/queries";
+import {
+  DEACTIVATE_EMPLOYEE_MUTATION,
+  REACTIVATE_EMPLOYEE_MUTATION,
+} from "../graphql/mutations";
+import { EMPLOYEES_QUERY } from "../graphql/queries";
+
+const STATUS_FILTERS = [
+  { label: "All Employees", value: "" },
+  { label: "Active Employees", value: "ACTIVE" },
+  { label: "Inactive Employees", value: "INACTIVE" },
+];
 
 function formatDate(dateValue) {
   if (!dateValue) {
@@ -19,7 +30,7 @@ function formatDate(dateValue) {
   }).format(date);
 }
 
-function getFriendlyQueryError(error) {
+function getFriendlyError(error, fallback) {
   if (!error) {
     return "";
   }
@@ -30,21 +41,44 @@ function getFriendlyQueryError(error) {
   if (error.networkError) {
     return "Unable to reach the server. Please check your connection and try again.";
   }
-  return "Failed to load employees. Please try again.";
+  return fallback;
 }
 
 export default function Employees() {
+  const [statusFilter, setStatusFilter] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [employeeToDeactivate, setEmployeeToDeactivate] = useState(null);
+  const [deactivateError, setDeactivateError] = useState("");
+  const [reactivatingId, setReactivatingId] = useState(null);
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
 
-  const { data, loading, error, refetch } = useQuery(USERS_QUERY, {
+  const queryVariables = useMemo(
+    () => (statusFilter ? { status: statusFilter } : {}),
+    [statusFilter]
+  );
+
+  const { data, loading, error, refetch } = useQuery(EMPLOYEES_QUERY, {
+    variables: queryVariables,
     fetchPolicy: "cache-and-network",
   });
 
+  const [deactivateEmployee, { loading: deactivating }] = useMutation(
+    DEACTIVATE_EMPLOYEE_MUTATION,
+    {
+      refetchQueries: ["Users", "Employees"],
+      awaitRefetchQueries: true,
+    }
+  );
+
+  const [reactivateEmployee] = useMutation(REACTIVATE_EMPLOYEE_MUTATION, {
+    refetchQueries: ["Users", "Employees"],
+    awaitRefetchQueries: true,
+  });
+
   const employees = useMemo(() => {
-    const allUsers = data?.users || [];
-    return allUsers.filter((user) => user.role === "END_USER");
+    const list = data?.employees || [];
+    return list.filter((user) => user.role === "END_USER");
   }, [data]);
 
   const filteredEmployees = useMemo(() => {
@@ -64,7 +98,65 @@ export default function Employees() {
     const label = createdEmployee?.name
       ? `${createdEmployee.name} (${createdEmployee.email})`
       : "New employee";
-    setSuccessMessage(`${label} has been created successfully.`);
+    setFeedback({
+      type: "success",
+      message: `${label} has been created successfully.`,
+    });
+  };
+
+  const handleConfirmDeactivate = async () => {
+    if (!employeeToDeactivate) {
+      return;
+    }
+
+    setDeactivateError("");
+
+    try {
+      const { data: result } = await deactivateEmployee({
+        variables: { employeeId: employeeToDeactivate.id },
+      });
+
+      const deactivated = result?.deactivateEmployee;
+      setEmployeeToDeactivate(null);
+      setFeedback({
+        type: "success",
+        message: `${deactivated?.name || "Employee"} has been deactivated.`,
+      });
+    } catch (err) {
+      setDeactivateError(
+        getFriendlyError(
+          err,
+          "Unable to deactivate employee. Please try again."
+        )
+      );
+    }
+  };
+
+  const handleReactivate = async (employee) => {
+    setFeedback({ type: "", message: "" });
+    setReactivatingId(employee.id);
+
+    try {
+      const { data: result } = await reactivateEmployee({
+        variables: { employeeId: employee.id },
+      });
+
+      const reactivated = result?.reactivateEmployee;
+      setFeedback({
+        type: "success",
+        message: `${reactivated?.name || employee.name} has been reactivated.`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: getFriendlyError(
+          err,
+          "Unable to reactivate employee. Please try again."
+        ),
+      });
+    } finally {
+      setReactivatingId(null);
+    }
   };
 
   return (
@@ -106,8 +198,8 @@ export default function Employees() {
             type="button"
             className="db-btn db-btn-primary"
             onClick={() => {
-              setSuccessMessage("");
-              setIsModalOpen(true);
+              setFeedback({ type: "", message: "" });
+              setIsCreateModalOpen(true);
             }}
           >
             <svg
@@ -129,14 +221,21 @@ export default function Employees() {
         </div>
       </section>
 
-      {successMessage && (
-        <div className="db-alert-success" role="status">
-          <span>{successMessage}</span>
+      {feedback.message && (
+        <div
+          className={
+            feedback.type === "error"
+              ? "db-alert-error db-alert-banner"
+              : "db-alert-success"
+          }
+          role={feedback.type === "error" ? "alert" : "status"}
+        >
+          <span>{feedback.message}</span>
           <button
             type="button"
             className="db-alert-dismiss"
-            onClick={() => setSuccessMessage("")}
-            aria-label="Dismiss success message"
+            onClick={() => setFeedback({ type: "", message: "" })}
+            aria-label="Dismiss notification"
           >
             ✕
           </button>
@@ -144,6 +243,25 @@ export default function Employees() {
       )}
 
       <section className="db-section-card">
+        <div className="db-filter-tabs" role="tablist" aria-label="Employee status filter">
+          {STATUS_FILTERS.map((filterOption) => (
+            <button
+              key={filterOption.label}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === filterOption.value}
+              className={`db-filter-tab ${
+                statusFilter === filterOption.value
+                  ? "db-filter-tab--active"
+                  : ""
+              }`}
+              onClick={() => setStatusFilter(filterOption.value)}
+            >
+              {filterOption.label}
+            </button>
+          ))}
+        </div>
+
         <div className="db-toolbar">
           <div className="db-search-box">
             <svg
@@ -185,7 +303,12 @@ export default function Employees() {
           <div className="db-alert-error" role="alert">
             <div>
               <strong>Unable to load employees</strong>
-              <p>{getFriendlyQueryError(error)}</p>
+              <p>
+                {getFriendlyError(
+                  error,
+                  "Failed to load employees. Please try again."
+                )}
+              </p>
             </div>
             <button
               type="button"
@@ -199,8 +322,11 @@ export default function Employees() {
           <div className="db-empty-state">
             <h4>No employees found</h4>
             <p>
-              No employee accounts exist yet. Click{" "}
-              <strong>Create Employee</strong> to add your first employee.
+              {statusFilter === "INACTIVE"
+                ? "There are currently no inactive employee accounts."
+                : statusFilter === "ACTIVE"
+                ? "There are currently no active employee accounts."
+                : "No employee accounts exist yet. Click Create Employee to add your first employee."}
             </p>
           </div>
         ) : filteredEmployees.length === 0 ? (
@@ -216,49 +342,79 @@ export default function Employees() {
             <table className="db-table">
               <thead>
                 <tr>
-                  <th>Employee</th>
+                  <th>Employee Name</th>
                   <th>Email</th>
                   <th>Role</th>
-                  <th>Status</th>
-                  <th>Created At</th>
+                  <th>Account Status</th>
+                  <th>Date Added</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredEmployees.map((employee) => (
-                  <tr key={employee.id}>
-                    <td data-label="Employee">
-                      <div className="db-table-user">
-                        <div
-                          className="db-avatar db-avatar--sm"
-                          aria-hidden="true"
-                        >
-                          {getUserInitials(employee.name)}
+                {filteredEmployees.map((employee) => {
+                  const isActive = employee.status === "ACTIVE";
+                  const isReactivating = reactivatingId === employee.id;
+
+                  return (
+                    <tr key={employee.id}>
+                      <td data-label="Employee Name">
+                        <div className="db-table-user">
+                          <div
+                            className="db-avatar db-avatar--sm"
+                            aria-hidden="true"
+                          >
+                            {getUserInitials(employee.name)}
+                          </div>
+                          <span className="db-table-name">{employee.name}</span>
                         </div>
-                        <span className="db-table-name">{employee.name}</span>
-                      </div>
-                    </td>
-                    <td data-label="Email" className="db-table-muted">
-                      {employee.email}
-                    </td>
-                    <td data-label="Role">
-                      <span className="db-role-pill">{employee.role}</span>
-                    </td>
-                    <td data-label="Status">
-                      <span
-                        className={`db-status-badge ${
-                          employee.status === "ACTIVE"
-                            ? "db-status-badge--active"
-                            : "db-status-badge--inactive"
-                        }`}
-                      >
-                        {employee.status}
-                      </span>
-                    </td>
-                    <td data-label="Created At" className="db-table-muted">
-                      {formatDate(employee.createdAt)}
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                      <td data-label="Email" className="db-table-muted">
+                        {employee.email}
+                      </td>
+                      <td data-label="Role">
+                        <span className="db-role-pill">{employee.role}</span>
+                      </td>
+                      <td data-label="Account Status">
+                        <span
+                          className={`db-status-badge ${
+                            isActive
+                              ? "db-status-badge--active"
+                              : "db-status-badge--inactive"
+                          }`}
+                        >
+                          {employee.status}
+                        </span>
+                      </td>
+                      <td data-label="Date Added" className="db-table-muted">
+                        {formatDate(employee.createdAt)}
+                      </td>
+                      <td data-label="Actions">
+                        {isActive ? (
+                          <button
+                            type="button"
+                            className="db-btn db-btn-danger-outline db-btn-sm"
+                            onClick={() => {
+                              setDeactivateError("");
+                              setFeedback({ type: "", message: "" });
+                              setEmployeeToDeactivate(employee);
+                            }}
+                          >
+                            Remove Employee
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            className="db-btn db-btn-success-outline db-btn-sm"
+                            onClick={() => handleReactivate(employee)}
+                            disabled={isReactivating}
+                          >
+                            {isReactivating ? "Reactivating..." : "Reactivate"}
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -266,9 +422,22 @@ export default function Employees() {
       </section>
 
       <CreateEmployeeModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
+        isOpen={isCreateModalOpen}
+        onClose={() => setIsCreateModalOpen(false)}
         onSuccess={handleEmployeeCreated}
+      />
+
+      <ConfirmDeactivateModal
+        employee={employeeToDeactivate}
+        loading={deactivating}
+        errorMessage={deactivateError}
+        onClose={() => {
+          if (!deactivating) {
+            setEmployeeToDeactivate(null);
+            setDeactivateError("");
+          }
+        }}
+        onConfirm={handleConfirmDeactivate}
       />
     </>
   );

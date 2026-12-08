@@ -1372,3 +1372,105 @@
   align-items: center;
   gap: 9px;
 }
+
+/* Employee Status Filtering & Deactivate/Reactivate Actions */
+.db-filter-tabs {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.db-filter-tab {
+  padding: 7px 14px;
+  border-radius: 8px;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #475569;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.db-filter-tab:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.db-filter-tab--active {
+  background-color: #1e293b;
+  border-color: #1e293b;
+  color: #ffffff;
+}
+
+.db-filter-tab--active:hover {
+  background-color: #0f172a;
+  color: #ffffff;
+}
+
+.db-btn-sm {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+
+.db-btn-danger {
+  background-color: #dc2626;
+  color: #ffffff;
+}
+
+.db-btn-danger:hover:not(:disabled) {
+  background-color: #b91c1c;
+}
+
+.db-btn-danger-outline {
+  background-color: #ffffff;
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.db-btn-danger-outline:hover:not(:disabled) {
+  background-color: #fef2f2;
+  border-color: #f87171;
+}
+
+.db-btn-success-outline {
+  background-color: #ffffff;
+  color: #047857;
+  border-color: #a7f3d0;
+}
+
+.db-btn-success-outline:hover:not(:disabled) {
+  background-color: #ecfdf5;
+  border-color: #34d399;
+}
+
+.db-confirm-target {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 12px 14px;
+  margin-bottom: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background-color: #f8fafc;
+}
+
+.db-confirm-target strong {
+  font-size: 14.5px;
+  color: #0f172a;
+}
+
+.db-confirm-target span {
+  font-size: 13px;
+  color: #64748b;
+}
+
+.db-confirm-message {
+  margin: 0;
+  font-size: 14px;
+  color: #334155;
+  line-height: 1.5;
+}

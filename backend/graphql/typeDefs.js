@@ -34,6 +34,8 @@ const typeDefs = gql`
 
   enum ActivityEventType {
     EMPLOYEE_CREATED
+    EMPLOYEE_DEACTIVATED
+    EMPLOYEE_REACTIVATED
     TASK_CREATED
     TASK_STATUS_UPDATED
     DAILY_WORK_CREATED
@@ -125,6 +127,7 @@ const typeDefs = gql`
   type Query {
     me: User
     users: [User!]!
+    employees(status: UserStatus): [User!]!
     tasks(status: TaskStatus, assignedTo: ID): [Task!]!
     dailyWorkEntries(
       userId: ID
@@ -139,6 +142,8 @@ const typeDefs = gql`
   type Mutation {
     login(email: String!, password: String!): AuthPayload!
     createEmployee(input: CreateEmployeeInput!): User!
+    deactivateEmployee(employeeId: ID!): User!
+    reactivateEmployee(employeeId: ID!): User!
     createTask(input: CreateTaskInput!): Task!
     updateTaskStatus(taskId: ID!, status: TaskStatus!): Task!
     createDailyWorkEntry(input: CreateDailyWorkEntryInput!): DailyWorkEntry!

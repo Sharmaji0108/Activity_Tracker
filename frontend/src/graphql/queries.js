@@ -27,6 +27,19 @@ export const USERS_QUERY = gql`
   }
 `;
 
+export const EMPLOYEES_QUERY = gql`
+  query Employees($status: UserStatus) {
+    employees(status: $status) {
+      id
+      name
+      email
+      role
+      status
+      createdAt
+    }
+  }
+`;
+
 export const TASKS_QUERY = gql`
   query Tasks($status: TaskStatus, $assignedTo: ID) {
     tasks(status: $status, assignedTo: $assignedTo) {
