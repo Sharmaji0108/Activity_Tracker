@@ -9,6 +9,9 @@ const { createGraphQLError } = require("./auth");
 const pubsub = new PubSub();
 
 const ACTIVITY_UPDATED_TOPIC = "ACTIVITY_UPDATED";
+const DAILY_WORK_ENTRY_CREATED_TOPIC = "DAILY_WORK_ENTRY_CREATED";
+const TASK_CREATED_TOPIC = "TASK_CREATED";
+const TASK_STATUS_UPDATED_TOPIC = "TASK_STATUS_UPDATED";
 
 const ACTIVITY_EVENT_TYPES = {
   EMPLOYEE_CREATED: "EMPLOYEE_CREATED",
@@ -41,10 +44,40 @@ async function publishActivityEvent({
   });
 }
 
-function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
-  const baseIterator = pubsub.asyncIterableIterator([ACTIVITY_UPDATED_TOPIC]);
+async function publishDailyWorkEntryCreated({ entry, targetUserId = null }) {
+  await pubsub.publish(DAILY_WORK_ENTRY_CREATED_TOPIC, {
+    dailyWorkEntryCreated: entry,
+    targetUserId: targetUserId ? String(targetUserId) : null,
+  });
+}
+
+async function publishTaskCreated({ task, targetUserId = null }) {
+  await pubsub.publish(TASK_CREATED_TOPIC, {
+    taskCreated: task,
+    targetUserId: targetUserId ? String(targetUserId) : null,
+  });
+}
+
+async function publishTaskStatusUpdated({ task, targetUserId = null }) {
+  await pubsub.publish(TASK_STATUS_UPDATED_TOPIC, {
+    taskStatusUpdated: task,
+    targetUserId: targetUserId ? String(targetUserId) : null,
+  });
+}
+
+function createAuthorizedTopicStream({
+  topic,
+  auth,
+  verifyActiveSession,
+  transformAuthorizedPayload,
+}) {
+  const baseIterator = pubsub.asyncIterableIterator([topic]);
   let closed = false;
   let expiryTimer = null;
+  let resolveCloseSignal = null;
+  const closeSignal = new Promise((resolve) => {
+    resolveCloseSignal = resolve;
+  });
 
   const cleanup = async () => {
     if (closed) {
@@ -55,6 +88,11 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
     if (expiryTimer) {
       clearTimeout(expiryTimer);
       expiryTimer = null;
+    }
+
+    if (resolveCloseSignal) {
+      resolveCloseSignal({ value: undefined, done: true });
+      resolveCloseSignal = null;
     }
 
     if (typeof baseIterator.return === "function") {
@@ -87,7 +125,7 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
   return {
     async next() {
       while (!closed) {
-        const result = await baseIterator.next();
+        const result = await Promise.race([baseIterator.next(), closeSignal]);
         if (result.done || closed) {
           await cleanup();
           return { value: undefined, done: true };
@@ -101,29 +139,12 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
           throw error;
         }
 
-        const payload = result.value;
-        const event = payload?.activityUpdated;
-        const targetUserId = payload?.targetUserId;
-        if (!event) {
-          continue;
-        }
-
-        if (currentAuth.role === "ADMIN") {
-          return { value: { activityUpdated: event }, done: false };
-        }
-
-        if (currentAuth.role === "END_USER") {
-          if (
-            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED ||
-            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED ||
-            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED ||
-            event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DELETED
-          ) {
-            continue;
-          }
-          if (targetUserId && targetUserId === currentAuth.userId) {
-            return { value: { activityUpdated: event }, done: false };
-          }
+        const authorizedValue = transformAuthorizedPayload(
+          result.value,
+          currentAuth
+        );
+        if (authorizedValue) {
+          return { value: authorizedValue, done: false };
         }
       }
 
@@ -140,10 +161,115 @@ function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
   };
 }
 
+function createAuthorizedActivityStream({ auth, verifyActiveSession }) {
+  return createAuthorizedTopicStream({
+    topic: ACTIVITY_UPDATED_TOPIC,
+    auth,
+    verifyActiveSession,
+    transformAuthorizedPayload(payload, currentAuth) {
+      const event = payload?.activityUpdated;
+      const targetUserId = payload?.targetUserId;
+      if (!event) {
+        return null;
+      }
+
+      if (currentAuth.role === "ADMIN") {
+        return { activityUpdated: event };
+      }
+
+      if (currentAuth.role === "END_USER") {
+        if (
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_CREATED ||
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DEACTIVATED ||
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_REACTIVATED ||
+          event.type === ACTIVITY_EVENT_TYPES.EMPLOYEE_DELETED
+        ) {
+          return null;
+        }
+        if (targetUserId && targetUserId === currentAuth.userId) {
+          return { activityUpdated: event };
+        }
+      }
+
+      return null;
+    },
+  });
+}
+
+function createUserScopedStream({
+  topic,
+  payloadField,
+  auth,
+  verifyActiveSession,
+}) {
+  return createAuthorizedTopicStream({
+    topic,
+    auth,
+    verifyActiveSession,
+    transformAuthorizedPayload(payload, currentAuth) {
+      const entity = payload?.[payloadField];
+      const targetUserId = payload?.targetUserId;
+      if (!entity) {
+        return null;
+      }
+
+      if (currentAuth.role === "ADMIN") {
+        return { [payloadField]: entity };
+      }
+
+      if (
+        currentAuth.role === "END_USER" &&
+        targetUserId &&
+        targetUserId === currentAuth.userId
+      ) {
+        return { [payloadField]: entity };
+      }
+
+      return null;
+    },
+  });
+}
+
+function createAuthorizedDailyWorkStream({ auth, verifyActiveSession }) {
+  return createUserScopedStream({
+    topic: DAILY_WORK_ENTRY_CREATED_TOPIC,
+    payloadField: "dailyWorkEntryCreated",
+    auth,
+    verifyActiveSession,
+  });
+}
+
+function createAuthorizedTaskCreatedStream({ auth, verifyActiveSession }) {
+  return createUserScopedStream({
+    topic: TASK_CREATED_TOPIC,
+    payloadField: "taskCreated",
+    auth,
+    verifyActiveSession,
+  });
+}
+
+function createAuthorizedTaskStatusUpdatedStream({ auth, verifyActiveSession }) {
+  return createUserScopedStream({
+    topic: TASK_STATUS_UPDATED_TOPIC,
+    payloadField: "taskStatusUpdated",
+    auth,
+    verifyActiveSession,
+  });
+}
+
 module.exports = {
   pubsub,
   ACTIVITY_UPDATED_TOPIC,
+  DAILY_WORK_ENTRY_CREATED_TOPIC,
+  TASK_CREATED_TOPIC,
+  TASK_STATUS_UPDATED_TOPIC,
   ACTIVITY_EVENT_TYPES,
   publishActivityEvent,
+  publishDailyWorkEntryCreated,
+  publishTaskCreated,
+  publishTaskStatusUpdated,
   createAuthorizedActivityStream,
+  createAuthorizedDailyWorkStream,
+  createAuthorizedTaskCreatedStream,
+  createAuthorizedTaskStatusUpdatedStream,
 };

@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@apollo/client";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
 import { getUserInitials } from "../components/Navbar";
+import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
 import {
   DAILY_WORK_ENTRIES_QUERY,
@@ -361,7 +362,7 @@ export default function DailyWork() {
                     )}
 
                     <td data-label="Work Description">
-                      <span className="db-work-desc">{entry.description}</span>
+                      <WorkDescriptionPreview description={entry.description} />
                     </td>
 
                     <td data-label="Related Task">

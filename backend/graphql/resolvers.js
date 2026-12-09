@@ -16,7 +16,13 @@ const {
 const {
   ACTIVITY_EVENT_TYPES,
   publishActivityEvent,
+  publishDailyWorkEntryCreated,
+  publishTaskCreated,
+  publishTaskStatusUpdated,
   createAuthorizedActivityStream,
+  createAuthorizedDailyWorkStream,
+  createAuthorizedTaskCreatedStream,
+  createAuthorizedTaskStatusUpdatedStream,
 } = require("./pubsub");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -794,6 +800,11 @@ const resolvers = {
         task: createdTask,
       });
 
+      await publishTaskCreated({
+        task: createdTask,
+        targetUserId: extractId(createdTask.assignedTo),
+      });
+
       return createdTask;
     },
 
@@ -833,6 +844,11 @@ const resolvers = {
         targetUserId: extractId(updatedTask.assignedTo),
         user: updatedTask.assignedTo,
         task: updatedTask,
+      });
+
+      await publishTaskStatusUpdated({
+        task: updatedTask,
+        targetUserId: extractId(updatedTask.assignedTo),
       });
 
       return updatedTask;
@@ -936,6 +952,11 @@ const resolvers = {
         user: createdEntry.userId,
         task: createdEntry.taskId || null,
         dailyWorkEntry: createdEntry,
+      });
+
+      await publishDailyWorkEntryCreated({
+        entry: createdEntry,
+        targetUserId: extractId(createdEntry.userId),
       });
 
       return createdEntry;
@@ -1078,6 +1099,36 @@ const resolvers = {
       subscribe: async (_, __, context) => {
         const auth = await requireAuth(context);
         return createAuthorizedActivityStream({
+          auth,
+          verifyActiveSession: () => requireAuth(context),
+        });
+      },
+    },
+
+    dailyWorkEntryCreated: {
+      subscribe: async (_, __, context) => {
+        const auth = await requireAuth(context);
+        return createAuthorizedDailyWorkStream({
+          auth,
+          verifyActiveSession: () => requireAuth(context),
+        });
+      },
+    },
+
+    taskCreated: {
+      subscribe: async (_, __, context) => {
+        const auth = await requireAuth(context);
+        return createAuthorizedTaskCreatedStream({
+          auth,
+          verifyActiveSession: () => requireAuth(context),
+        });
+      },
+    },
+
+    taskStatusUpdated: {
+      subscribe: async (_, __, context) => {
+        const auth = await requireAuth(context);
+        return createAuthorizedTaskStatusUpdatedStream({
           auth,
           verifyActiveSession: () => requireAuth(context),
         });

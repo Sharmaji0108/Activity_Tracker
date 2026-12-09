@@ -2193,3 +2193,101 @@
     display: none;
   }
 }
+
+/* ==========================================
+   Work Description Preview & Full Modal
+   ========================================== */
+.db-work-desc-preview {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px;
+  width: 100%;
+  max-width: 340px;
+  min-width: 0;
+}
+
+.db-work-desc-text {
+  flex: 1;
+  min-width: 0;
+  color: #1e293b;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.db-work-desc-text--empty {
+  color: #94a3b8;
+}
+
+.db-work-desc-eye-btn {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: #64748b;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.db-work-desc-eye-btn:hover {
+  background-color: #f1f5f9;
+  color: #0f172a;
+}
+
+.db-work-desc-eye-btn:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(51, 65, 85, 0.2);
+}
+
+.db-modal--wide {
+  max-width: 560px;
+}
+
+.db-modal-close--icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.db-work-desc-modal-body {
+  max-height: 60vh;
+  overflow-y: auto;
+}
+
+.db-work-desc-full {
+  margin: 0;
+  font-size: 14.5px;
+  line-height: 1.65;
+  color: #1e293b;
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+.db-work-desc-empty-modal {
+  margin: 0;
+  font-size: 14px;
+  color: #64748b;
+  font-style: italic;
+}
+
+@media (max-width: 720px) {
+  .db-work-desc-preview {
+    flex: 1;
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .db-work-desc-text {
+    text-align: right;
+  }
+}

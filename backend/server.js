@@ -1,6 +1,7 @@
 require("dotenv").config();
 
 const http = require("http");
+const zlib = require("zlib");
 const mongoose = require("mongoose");
 const { ApolloServer, HeaderMap } = require("@apollo/server");
 const {
@@ -18,6 +19,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://activity-tracker-opal.vercel.app",
   "http://localhost:5173",
   "https://studio.apollographql.com",
+  "https://sandbox.embed.apollographql.com",
 ];
 
 function getAllowedOrigins() {
@@ -76,27 +78,86 @@ function readJsonBody(req) {
       return;
     }
 
-    let raw = "";
+    const chunks = [];
     let bytes = 0;
+    let settled = false;
 
-    req.on("data", (chunk) => {
-      bytes += chunk.length;
-      if (bytes > MAX_BODY_BYTES) {
-        const err = new Error("Request body too large.");
-        err.statusCode = 413;
-        req.destroy(err);
-        reject(err);
+    const fail = (message, statusCode) => {
+      if (settled) {
         return;
       }
-      raw += chunk;
+      settled = true;
+      const err = new Error(message);
+      err.statusCode = statusCode;
+      reject(err);
+    };
+
+    req.on("data", (chunk) => {
+      if (settled) {
+        return;
+      }
+      const buf = Buffer.isBuffer(chunk)
+        ? chunk
+        : Buffer.from(String(chunk), "utf8");
+      bytes += buf.length;
+      if (bytes > MAX_BODY_BYTES) {
+        fail("Request body too large.", 413);
+        req.destroy();
+        return;
+      }
+      chunks.push(buf);
     });
 
-    req.once("error", reject);
+    req.once("error", (err) => {
+      if (!settled) {
+        settled = true;
+        reject(err);
+      }
+    });
+
     req.once("end", () => {
-      if (!raw.trim()) {
+      if (settled) {
+        return;
+      }
+      settled = true;
+
+      if (chunks.length === 0) {
         resolve(undefined);
         return;
       }
+
+      let buffer = Buffer.concat(chunks);
+      const encoding = (req.headers["content-encoding"] || "")
+        .toLowerCase()
+        .trim();
+
+      try {
+        if (encoding === "gzip") {
+          buffer = zlib.gunzipSync(buffer);
+        } else if (encoding === "deflate") {
+          buffer = zlib.inflateSync(buffer);
+        } else if (encoding === "br") {
+          buffer = zlib.brotliDecompressSync(buffer);
+        }
+      } catch {
+        const err = new Error("Invalid compressed request body.");
+        err.statusCode = 400;
+        reject(err);
+        return;
+      }
+
+      const raw = buffer.toString("utf8").replace(/^\uFEFF/, "").trim();
+      if (!raw) {
+        resolve(undefined);
+        return;
+      }
+
+      const contentType = (req.headers["content-type"] || "").toLowerCase();
+      if (contentType.includes("application/graphql")) {
+        resolve({ query: raw });
+        return;
+      }
+
       try {
         resolve(JSON.parse(raw));
       } catch {
@@ -172,6 +233,7 @@ const startServer = async () => {
     });
 
     let apolloServer;
+    let apolloReady = false;
 
     const httpServer = http.createServer(async (req, res) => {
       const originAllowed = applySecurityAndCorsHeaders(
@@ -241,6 +303,18 @@ const startServer = async () => {
       }
 
       if (parsedUrl.pathname === "/graphql" || parsedUrl.pathname === "/") {
+        if (!apolloReady || !apolloServer) {
+          res.writeHead(503, {
+            "Content-Type": "application/json; charset=utf-8",
+          });
+          res.end(
+            JSON.stringify({
+              errors: [{ message: "GraphQL server is starting. Please retry shortly." }],
+            })
+          );
+          return;
+        }
+
         try {
           const body = await readJsonBody(req);
           const httpGraphQLRequest = {
@@ -257,7 +331,20 @@ const startServer = async () => {
             });
 
           for (const [key, value] of httpGraphQLResponse.headers) {
-            res.setHeader(key, value);
+            if (key.toLowerCase() === "vary") {
+              const existingVary = String(res.getHeader("Vary") || "");
+              const combined = Array.from(
+                new Set(
+                  `${existingVary},${value}`
+                    .split(",")
+                    .map((v) => v.trim())
+                    .filter(Boolean)
+                )
+              ).join(", ");
+              res.setHeader("Vary", combined);
+            } else {
+              res.setHeader(key, value);
+            }
           }
 
           res.statusCode = httpGraphQLResponse.status || 200;
@@ -298,7 +385,7 @@ const startServer = async () => {
 
     apolloServer = new ApolloServer({
       schema,
-      introspection: !isProduction,
+      introspection: process.env.DISABLE_INTROSPECTION !== "true",
       formatError: (formattedError) => {
         if (
           isProduction &&
@@ -315,6 +402,7 @@ const startServer = async () => {
     });
 
     await apolloServer.start();
+    apolloReady = true;
 
     const port = Number(process.env.PORT) || 4000;
     await new Promise((resolve) => {

@@ -200,6 +200,9 @@ const typeDefs = gql`
   # ==========================================
   type Subscription {
     activityUpdated: ActivityEvent!
+    dailyWorkEntryCreated: DailyWorkEntry!
+    taskCreated: Task!
+    taskStatusUpdated: Task!
   }
 `;
 
