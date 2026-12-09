@@ -864,6 +864,7 @@ const resolvers = {
         );
       }
 
+      const previousStatus = task.status;
       task.status = status;
       await task.save();
 
@@ -881,6 +882,7 @@ const resolvers = {
 
       await publishTaskStatusUpdated({
         task: updatedTask,
+        previousStatus,
         targetUserId: extractId(updatedTask.assignedTo),
       });
 

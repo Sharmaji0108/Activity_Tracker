@@ -44,7 +44,91 @@ async function publishActivityEvent({
   });
 }
 
+function sanitizeUserForLog(user) {
+  if (!user || typeof user !== "object") {
+    return null;
+  }
+  return {
+    id: user.id || user._id?.toString() || null,
+    name: user.name || null,
+    email: user.email || null,
+    role: user.role || null,
+    status: user.status || null,
+  };
+}
+
+function sanitizeTaskForLog(task) {
+  if (!task || typeof task !== "object") {
+    return null;
+  }
+  return {
+    id: task.id || task._id?.toString() || null,
+    title: task.title || null,
+    description: task.description || null,
+    status: task.status || null,
+    priority: task.priority || null,
+    deadline: task.deadline ? new Date(task.deadline).toISOString() : null,
+    createdAt: task.createdAt ? new Date(task.createdAt).toISOString() : null,
+    updatedAt: task.updatedAt ? new Date(task.updatedAt).toISOString() : null,
+    createdBy: sanitizeUserForLog(task.createdBy),
+    assignedTo: sanitizeUserForLog(task.assignedTo),
+  };
+}
+
+function sanitizeDailyWorkForLog(entry) {
+  if (!entry || typeof entry !== "object") {
+    return null;
+  }
+  const taskDoc = entry.taskId || entry.task || null;
+  return {
+    id: entry.id || entry._id?.toString() || null,
+    description: entry.description || null,
+    workDate: entry.workDate ? new Date(entry.workDate).toISOString() : null,
+    createdAt: entry.createdAt ? new Date(entry.createdAt).toISOString() : null,
+    updatedAt: entry.updatedAt ? new Date(entry.updatedAt).toISOString() : null,
+    user: sanitizeUserForLog(entry.userId || entry.user),
+    task:
+      taskDoc && typeof taskDoc === "object"
+        ? {
+            id: taskDoc.id || taskDoc._id?.toString() || null,
+            title: taskDoc.title || null,
+            status: taskDoc.status || null,
+            priority: taskDoc.priority || null,
+          }
+        : null,
+    createdBy: sanitizeUserForLog(entry.createdBy),
+  };
+}
+
 async function publishDailyWorkEntryCreated({ entry, targetUserId = null }) {
+  const safePayload = sanitizeDailyWorkForLog(entry);
+  const entryId = safePayload?.id || "N/A";
+  const workDate = safePayload?.workDate || "N/A";
+  const employeeName = safePayload?.user?.name || "N/A";
+  const employeeEmail = safePayload?.user?.email || "N/A";
+  const taskTitle = safePayload?.task?.title || "General Work";
+  const taskStatus = safePayload?.task?.status || "N/A";
+  const createdBy = safePayload?.createdBy?.name || "N/A";
+
+  console.log(
+    [
+      "========================================",
+      "NEW DAILY WORK ENTRY EVENT",
+      "========================================",
+      "Event: dailyWorkEntryCreated",
+      `Entry ID: ${entryId}`,
+      `Description: ${safePayload?.description || ""}`,
+      `Work Date: ${workDate}`,
+      `Employee Name: ${employeeName}`,
+      `Employee Email: ${employeeEmail}`,
+      `Task Title: ${taskTitle}`,
+      `Task Status: ${taskStatus}`,
+      `Created By: ${createdBy}`,
+      `Payload: ${JSON.stringify(safePayload, null, 2)}`,
+      "========================================",
+    ].join("\n")
+  );
+
   await pubsub.publish(DAILY_WORK_ENTRY_CREATED_TOPIC, {
     dailyWorkEntryCreated: entry,
     targetUserId: targetUserId ? String(targetUserId) : null,
@@ -52,13 +136,67 @@ async function publishDailyWorkEntryCreated({ entry, targetUserId = null }) {
 }
 
 async function publishTaskCreated({ task, targetUserId = null }) {
+  const safePayload = sanitizeTaskForLog(task);
+  const taskId = safePayload?.id || "N/A";
+  const assignedTo = safePayload?.assignedTo?.name || "N/A";
+  const assignedEmail = safePayload?.assignedTo?.email || "N/A";
+  const createdBy = safePayload?.createdBy?.name || "N/A";
+
+  console.log(
+    [
+      "========================================",
+      "NEW TASK CREATED EVENT",
+      "========================================",
+      "Event: taskCreated",
+      `Task ID: ${taskId}`,
+      `Title: ${safePayload?.title || ""}`,
+      `Description: ${safePayload?.description || ""}`,
+      `Status: ${safePayload?.status || "N/A"}`,
+      `Priority: ${safePayload?.priority || "N/A"}`,
+      `Assigned To: ${assignedTo}`,
+      `Assigned Employee Email: ${assignedEmail}`,
+      `Created By: ${createdBy}`,
+      `Payload: ${JSON.stringify(safePayload, null, 2)}`,
+      "========================================",
+    ].join("\n")
+  );
+
   await pubsub.publish(TASK_CREATED_TOPIC, {
     taskCreated: task,
     targetUserId: targetUserId ? String(targetUserId) : null,
   });
 }
 
-async function publishTaskStatusUpdated({ task, targetUserId = null }) {
+async function publishTaskStatusUpdated({
+  task,
+  previousStatus = null,
+  targetUserId = null,
+}) {
+  const safePayload = sanitizeTaskForLog(task);
+  const taskId = safePayload?.id || "N/A";
+  const assignedTo = safePayload?.assignedTo?.name || "Deleted employee";
+
+  console.log(
+    [
+      "========================================",
+      "TASK STATUS UPDATED EVENT",
+      "========================================",
+      "Event: taskStatusUpdated",
+      `Task ID: ${taskId}`,
+      `Title: ${safePayload?.title || ""}`,
+      `Description: ${safePayload?.description || ""}`,
+      `Previous Status: ${previousStatus || "N/A"}`,
+      `New Status: ${safePayload?.status || "N/A"}`,
+      `Assigned To: ${assignedTo}`,
+      `Payload: ${JSON.stringify(
+        { ...safePayload, previousStatus: previousStatus || null },
+        null,
+        2
+      )}`,
+      "========================================",
+    ].join("\n")
+  );
+
   await pubsub.publish(TASK_STATUS_UPDATED_TOPIC, {
     taskStatusUpdated: task,
     targetUserId: targetUserId ? String(targetUserId) : null,
