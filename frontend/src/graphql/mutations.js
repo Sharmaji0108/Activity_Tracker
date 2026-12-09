@@ -120,6 +120,12 @@ export const UPDATE_TASK_STATUS_MUTATION = gql`
   }
 `;
 
+export const DELETE_TASK_MUTATION = gql`
+  mutation DeleteTask($taskId: ID!) {
+    deleteTask(taskId: $taskId)
+  }
+`;
+
 export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
   mutation CreateDailyWorkEntry($input: CreateDailyWorkEntryInput!) {
     createDailyWorkEntry(input: $input) {
@@ -140,6 +146,12 @@ export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
         name
       }
     }
+  }
+`;
+
+export const DELETE_DAILY_WORK_ENTRY_MUTATION = gql`
+  mutation DeleteDailyWorkEntry($id: ID!) {
+    deleteDailyWorkEntry(id: $id)
   }
 `;
 

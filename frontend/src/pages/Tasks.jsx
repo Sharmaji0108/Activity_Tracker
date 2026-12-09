@@ -1,8 +1,13 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@apollo/client";
+import { Trash2 } from "lucide-react";
+import ConfirmDeleteTaskModal from "../components/ConfirmDeleteTaskModal";
 import CreateTaskModal from "../components/CreateTaskModal";
 import { useAuth } from "../context/AuthContext";
-import { UPDATE_TASK_STATUS_MUTATION } from "../graphql/mutations";
+import {
+  DELETE_TASK_MUTATION,
+  UPDATE_TASK_STATUS_MUTATION,
+} from "../graphql/mutations";
 import { TASKS_QUERY, USERS_QUERY } from "../graphql/queries";
 
 const TASK_STATUSES = ["PENDING", "IN_PROGRESS", "COMPLETED", "ON_HOLD"];
@@ -68,6 +73,8 @@ export default function Tasks() {
   const [statusFilter, setStatusFilter] = useState("");
   const [assigneeFilter, setAssigneeFilter] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
+  const [deleteModalError, setDeleteModalError] = useState("");
   const [feedback, setFeedback] = useState({ type: "", message: "" });
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
 
@@ -111,6 +118,27 @@ export default function Tasks() {
     refetchQueries: ["Tasks"],
     awaitRefetchQueries: true,
   });
+
+  const [deleteTask, { loading: deletingTask }] = useMutation(
+    DELETE_TASK_MUTATION,
+    {
+      update(cache, { data: mutationData }, { variables }) {
+        if (!mutationData?.deleteTask || !variables?.taskId) {
+          return;
+        }
+        const evictedId = cache.identify({
+          __typename: "Task",
+          id: variables.taskId,
+        });
+        if (evictedId) {
+          cache.evict({ id: evictedId });
+          cache.gc();
+        }
+      },
+      refetchQueries: ["Tasks", "DailyWorkEntries"],
+      awaitRefetchQueries: true,
+    }
+  );
 
   const summary = useMemo(() => {
     const source = allTasksData?.tasks || [];
@@ -174,6 +202,37 @@ export default function Tasks() {
       });
     } finally {
       setUpdatingTaskId(null);
+    }
+  };
+
+  const handleConfirmDeleteTask = async () => {
+    if (!pendingDeleteTask || deletingTask) {
+      return;
+    }
+
+    const targetTask = pendingDeleteTask;
+    setDeleteModalError("");
+    setFeedback({ type: "", message: "" });
+
+    try {
+      const { data: result } = await deleteTask({
+        variables: { taskId: targetTask.id },
+      });
+
+      if (!result?.deleteTask) {
+        setDeleteModalError("Unable to delete task. Please try again.");
+        return;
+      }
+
+      setPendingDeleteTask(null);
+      setFeedback({
+        type: "success",
+        message: `Task "${targetTask.title}" has been permanently deleted.`,
+      });
+    } catch (err) {
+      setDeleteModalError(
+        getFriendlyError(err, "Unable to delete task. Please try again.")
+      );
     }
   };
 
@@ -401,7 +460,10 @@ export default function Tasks() {
                 {visibleTasks.map((task) => {
                   const canUpdateStatus =
                     isAdmin || task.assignedTo?.id === user?.id;
+                  const canDeleteTask =
+                    isAdmin || task.assignedTo?.id === user?.id;
                   const isUpdating = updatingTaskId === task.id;
+                  const isRowBusy = isUpdating || deletingTask;
 
                   return (
                     <tr key={task.id}>
@@ -460,21 +522,40 @@ export default function Tasks() {
                       </td>
 
                       <td data-label="Action">
-                        <select
-                          className="db-status-select"
-                          value={task.status}
-                          disabled={!canUpdateStatus || isUpdating}
-                          onChange={(e) =>
-                            handleStatusChange(task, e.target.value)
-                          }
-                          aria-label={`Update status for ${task.title}`}
-                        >
-                          {TASK_STATUSES.map((statusOption) => (
-                            <option key={statusOption} value={statusOption}>
-                              {statusOption}
-                            </option>
-                          ))}
-                        </select>
+                        <div className="db-task-action-cell">
+                          <select
+                            className="db-status-select"
+                            value={task.status}
+                            disabled={!canUpdateStatus || isRowBusy}
+                            onChange={(e) =>
+                              handleStatusChange(task, e.target.value)
+                            }
+                            aria-label={`Update status for ${task.title}`}
+                          >
+                            {TASK_STATUSES.map((statusOption) => (
+                              <option key={statusOption} value={statusOption}>
+                                {statusOption}
+                              </option>
+                            ))}
+                          </select>
+
+                          {canDeleteTask && (
+                            <button
+                              type="button"
+                              className="db-icon-btn db-icon-btn--danger"
+                              title="Delete Task"
+                              aria-label={`Delete task ${task.title}`}
+                              disabled={isRowBusy}
+                              onClick={() => {
+                                setDeleteModalError("");
+                                setFeedback({ type: "", message: "" });
+                                setPendingDeleteTask(task);
+                              }}
+                            >
+                              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -489,6 +570,19 @@ export default function Tasks() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={handleTaskCreated}
+      />
+
+      <ConfirmDeleteTaskModal
+        task={pendingDeleteTask}
+        loading={deletingTask}
+        errorMessage={deleteModalError}
+        onClose={() => {
+          if (!deletingTask) {
+            setPendingDeleteTask(null);
+            setDeleteModalError("");
+          }
+        }}
+        onConfirm={handleConfirmDeleteTask}
       />
     </>
   );

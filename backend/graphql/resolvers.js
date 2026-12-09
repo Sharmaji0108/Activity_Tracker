@@ -889,6 +889,47 @@ const resolvers = {
       return updatedTask;
     },
 
+    deleteTask: async (_, { taskId }, context) => {
+      const auth = await requireAuth(context);
+      assertValidObjectId(taskId, "taskId");
+
+      const task = await Task.findById(taskId);
+      if (!task) {
+        throw createGraphQLError("Task not found.", "NOT_FOUND");
+      }
+
+      if (
+        auth.role !== "ADMIN" &&
+        extractId(task.assignedTo) !== auth.userId
+      ) {
+        throw createGraphQLError(
+          "You are only authorized to delete tasks assigned to you.",
+          "FORBIDDEN"
+        );
+      }
+
+      await runWithOptionalTransaction(async (session) => {
+        const sessionOptions = session ? { session } : {};
+
+        await DailyWorkEntry.updateMany(
+          { taskId: task._id },
+          { $set: { taskId: null } },
+          sessionOptions
+        );
+
+        const deletedTask = await Task.findByIdAndDelete(
+          task._id,
+          sessionOptions
+        );
+
+        if (!deletedTask) {
+          throw createGraphQLError("Task not found.", "NOT_FOUND");
+        }
+      });
+
+      return true;
+    },
+
     createDailyWorkEntry: async (_, { input }, context) => {
       const auth = await requireAuth(context);
 
@@ -995,6 +1036,33 @@ const resolvers = {
       });
 
       return createdEntry;
+    },
+
+    deleteDailyWorkEntry: async (_, { id }, context) => {
+      const auth = await requireAuth(context);
+      assertValidObjectId(id, "id");
+
+      const entry = await DailyWorkEntry.findById(id);
+      if (!entry) {
+        throw createGraphQLError("Daily work entry not found.", "NOT_FOUND");
+      }
+
+      if (
+        auth.role !== "ADMIN" &&
+        (entry.userDeleted || extractId(entry.userId) !== auth.userId)
+      ) {
+        throw createGraphQLError(
+          "You are only authorized to delete your own daily work entries.",
+          "FORBIDDEN"
+        );
+      }
+
+      const deletedEntry = await DailyWorkEntry.findByIdAndDelete(entry._id);
+      if (!deletedEntry) {
+        throw createGraphQLError("Daily work entry not found.", "NOT_FOUND");
+      }
+
+      return true;
     },
 
     createNote: async (_, { input }, context) => {

@@ -1,10 +1,12 @@
 import { useMemo, useState } from "react";
-import { useApolloClient, useQuery } from "@apollo/client";
-import { Download } from "lucide-react";
+import { useApolloClient, useMutation, useQuery } from "@apollo/client";
+import { Download, Trash2 } from "lucide-react";
+import ConfirmDeleteDailyWorkModal from "../components/ConfirmDeleteDailyWorkModal";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
 import { getUserInitials } from "../components/Navbar";
 import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
+import { DELETE_DAILY_WORK_ENTRY_MUTATION } from "../graphql/mutations";
 import {
   DAILY_WORK_ENTRIES_QUERY,
   DAILY_WORK_REPORT_QUERY,
@@ -67,7 +69,7 @@ function isMissingReportFieldError(error) {
 
 export default function DailyWork() {
   const apolloClient = useApolloClient();
-  const { role } = useAuth();
+  const { role, user } = useAuth();
   const isAdmin = role === "ADMIN";
 
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,6 +79,8 @@ export default function DailyWork() {
     isAdmin ? getLocalTodayKey() : ""
   );
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
+  const [deleteModalError, setDeleteModalError] = useState("");
   const [exportingReport, setExportingReport] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
@@ -98,6 +102,27 @@ export default function DailyWork() {
     variables: queryVariables,
     fetchPolicy: "cache-and-network",
   });
+
+  const [deleteDailyWorkEntry, { loading: deletingEntry }] = useMutation(
+    DELETE_DAILY_WORK_ENTRY_MUTATION,
+    {
+      update(cache, { data: mutationData }, { variables }) {
+        if (!mutationData?.deleteDailyWorkEntry || !variables?.id) {
+          return;
+        }
+        const evictedId = cache.identify({
+          __typename: "DailyWorkEntry",
+          id: variables.id,
+        });
+        if (evictedId) {
+          cache.evict({ id: evictedId });
+          cache.gc();
+        }
+      },
+      refetchQueries: ["DailyWorkEntries", "DailyWorkReport"],
+      awaitRefetchQueries: true,
+    }
+  );
 
   const { data: usersData } = useQuery(USERS_QUERY, {
     skip: !isAdmin,
@@ -234,6 +259,37 @@ export default function DailyWork() {
       });
     } finally {
       setExportingReport(false);
+    }
+  };
+
+  const handleConfirmDeleteEntry = async () => {
+    if (!pendingDeleteEntry || deletingEntry) {
+      return;
+    }
+
+    const targetEntry = pendingDeleteEntry;
+    setDeleteModalError("");
+    setFeedback({ type: "", message: "" });
+
+    try {
+      const { data: result } = await deleteDailyWorkEntry({
+        variables: { id: targetEntry.id },
+      });
+
+      if (!result?.deleteDailyWorkEntry) {
+        setDeleteModalError(
+          "Unable to delete daily work entry. Please try again."
+        );
+        return;
+      }
+
+      setPendingDeleteEntry(null);
+      setFeedback({
+        type: "success",
+        message: "Daily work entry has been permanently deleted.",
+      });
+    } catch (err) {
+      setDeleteModalError(getFriendlyError(err));
     }
   };
 
@@ -470,54 +526,79 @@ export default function DailyWork() {
                   <th>Work Date</th>
                   {isAdmin && <th>Submitted By</th>}
                   <th>Created At</th>
+                  <th>Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {visibleEntries.map((entry) => (
-                  <tr key={entry.id}>
-                    {isAdmin && (
-                      <td data-label="Employee">
-                        <div className="db-table-user">
-                          <div
-                            className="db-avatar db-avatar--sm"
-                            aria-hidden="true"
-                          >
-                            {getUserInitials(entry.user?.name)}
+                {visibleEntries.map((entry) => {
+                  const canDeleteEntry =
+                    isAdmin || entry.user?.id === user?.id;
+
+                  return (
+                    <tr key={entry.id}>
+                      {isAdmin && (
+                        <td data-label="Employee">
+                          <div className="db-table-user">
+                            <div
+                              className="db-avatar db-avatar--sm"
+                              aria-hidden="true"
+                            >
+                              {getUserInitials(entry.user?.name)}
+                            </div>
+                            <span className="db-table-name">
+                              {entry.user?.name || "—"}
+                            </span>
                           </div>
-                          <span className="db-table-name">
-                            {entry.user?.name || "—"}
-                          </span>
-                        </div>
-                      </td>
-                    )}
-
-                    <td data-label="Work Description">
-                      <WorkDescriptionPreview description={entry.description} />
-                    </td>
-
-                    <td data-label="Related Task">
-                      {entry.task?.title ? (
-                        <span className="db-role-pill">{entry.task.title}</span>
-                      ) : (
-                        <span className="db-table-muted">General Work</span>
+                        </td>
                       )}
-                    </td>
 
-                    <td data-label="Work Date" className="db-table-muted">
-                      {formatDate(entry.workDate, true)}
-                    </td>
-
-                    {isAdmin && (
-                      <td data-label="Submitted By" className="db-table-muted">
-                        {entry.createdBy?.name || "—"}
+                      <td data-label="Work Description">
+                        <WorkDescriptionPreview description={entry.description} />
                       </td>
-                    )}
 
-                    <td data-label="Created At" className="db-table-muted">
-                      {formatDate(entry.createdAt)}
-                    </td>
-                  </tr>
-                ))}
+                      <td data-label="Related Task">
+                        {entry.task?.title ? (
+                          <span className="db-role-pill">{entry.task.title}</span>
+                        ) : (
+                          <span className="db-table-muted">General Work</span>
+                        )}
+                      </td>
+
+                      <td data-label="Work Date" className="db-table-muted">
+                        {formatDate(entry.workDate, true)}
+                      </td>
+
+                      {isAdmin && (
+                        <td data-label="Submitted By" className="db-table-muted">
+                          {entry.createdBy?.name || "—"}
+                        </td>
+                      )}
+
+                      <td data-label="Created At" className="db-table-muted">
+                        {formatDate(entry.createdAt)}
+                      </td>
+
+                      <td data-label="Actions">
+                        {canDeleteEntry && (
+                          <button
+                            type="button"
+                            className="db-icon-btn db-icon-btn--danger"
+                            title="Delete Daily Work Entry"
+                            aria-label="Delete daily work entry"
+                            disabled={deletingEntry}
+                            onClick={() => {
+                              setDeleteModalError("");
+                              setFeedback({ type: "", message: "" });
+                              setPendingDeleteEntry(entry);
+                            }}
+                          >
+                            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -528,6 +609,20 @@ export default function DailyWork() {
         isOpen={isModalOpen}
         onClose={() => setIsModalOpen(false)}
         onSuccess={handleEntryCreated}
+      />
+
+      <ConfirmDeleteDailyWorkModal
+        entry={pendingDeleteEntry}
+        isAdmin={isAdmin}
+        loading={deletingEntry}
+        errorMessage={deleteModalError}
+        onClose={() => {
+          if (!deletingEntry) {
+            setPendingDeleteEntry(null);
+            setDeleteModalError("");
+          }
+        }}
+        onConfirm={handleConfirmDeleteEntry}
       />
     </>
   );

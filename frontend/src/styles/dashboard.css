@@ -2290,4 +2290,15 @@
   .db-work-desc-text {
     text-align: right;
   }
+
+  .db-task-action-cell {
+    justify-content: flex-end;
+  }
+}
+
+.db-task-action-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
 }

@@ -191,7 +191,9 @@ const typeDefs = gql`
     deleteEmployee(employeeId: ID!): Boolean!
     createTask(input: CreateTaskInput!): Task!
     updateTaskStatus(taskId: ID!, status: TaskStatus!): Task!
+    deleteTask(taskId: ID!): Boolean!
     createDailyWorkEntry(input: CreateDailyWorkEntryInput!): DailyWorkEntry!
+    deleteDailyWorkEntry(id: ID!): Boolean!
     createNote(input: CreateNoteInput!): Note!
     updateNote(noteId: ID!, input: UpdateNoteInput!): Note!
     deleteNote(noteId: ID!): Boolean!
