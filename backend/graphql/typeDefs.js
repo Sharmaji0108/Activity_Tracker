@@ -170,6 +170,11 @@ const typeDefs = gql`
       taskId: ID
       workDate: DateTime
     ): [DailyWorkEntry!]!
+    dailyWorkReport(
+      workDate: DateTime!
+      userId: ID
+      taskId: ID
+    ): [DailyWorkEntry!]!
     notes(search: String, label: String): [Note!]!
     archivedNotes(search: String, label: String): [Note!]!
   }

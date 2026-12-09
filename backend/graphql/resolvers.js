@@ -175,6 +175,33 @@ function parseDateValue(value) {
   throw createGraphQLError("Invalid DateTime value.", "BAD_USER_INPUT");
 }
 
+function buildUtcDayRange(dateValue) {
+  const parsedDate = parseDateValue(dateValue);
+  const startOfDay = new Date(
+    Date.UTC(
+      parsedDate.getUTCFullYear(),
+      parsedDate.getUTCMonth(),
+      parsedDate.getUTCDate(),
+      0,
+      0,
+      0,
+      0
+    )
+  );
+  const endOfDay = new Date(
+    Date.UTC(
+      parsedDate.getUTCFullYear(),
+      parsedDate.getUTCMonth(),
+      parsedDate.getUTCDate(),
+      23,
+      59,
+      59,
+      999
+    )
+  );
+  return { $gte: startOfDay, $lte: endOfDay };
+}
+
 function isPopulatedDocument(value, expectedField) {
   return Boolean(
     value &&
@@ -445,30 +472,36 @@ const resolvers = {
       }
 
       if (workDate !== undefined && workDate !== null) {
-        const parsedDate = parseDateValue(workDate);
-        const startOfDay = new Date(
-          Date.UTC(
-            parsedDate.getUTCFullYear(),
-            parsedDate.getUTCMonth(),
-            parsedDate.getUTCDate(),
-            0,
-            0,
-            0,
-            0
-          )
-        );
-        const endOfDay = new Date(
-          Date.UTC(
-            parsedDate.getUTCFullYear(),
-            parsedDate.getUTCMonth(),
-            parsedDate.getUTCDate(),
-            23,
-            59,
-            59,
-            999
-          )
-        );
-        filter.workDate = { $gte: startOfDay, $lte: endOfDay };
+        filter.workDate = buildUtcDayRange(workDate);
+      }
+
+      return DailyWorkEntry.find(filter)
+        .populate("userId")
+        .populate("taskId")
+        .populate("createdBy")
+        .sort({ workDate: -1, createdAt: -1 });
+    },
+
+    dailyWorkReport: async (_, { workDate, userId, taskId }, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+
+      if (workDate === undefined || workDate === null) {
+        throw createGraphQLError("Work date is required.", "BAD_USER_INPUT");
+      }
+
+      const filter = {
+        workDate: buildUtcDayRange(workDate),
+      };
+
+      if (userId !== undefined && userId !== null) {
+        assertValidObjectId(userId, "userId");
+        filter.userId = userId;
+      }
+
+      if (taskId !== undefined && taskId !== null) {
+        assertValidObjectId(taskId, "taskId");
+        filter.taskId = taskId;
       }
 
       return DailyWorkEntry.find(filter)

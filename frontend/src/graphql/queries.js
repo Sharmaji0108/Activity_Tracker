@@ -71,6 +71,32 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
       description
       workDate
       createdAt
+      updatedAt
+      user {
+        id
+        name
+        email
+      }
+      task {
+        id
+        title
+      }
+      createdBy {
+        id
+        name
+      }
+    }
+  }
+`;
+
+export const DAILY_WORK_REPORT_QUERY = gql`
+  query DailyWorkReport($workDate: DateTime!, $userId: ID, $taskId: ID) {
+    dailyWorkReport(workDate: $workDate, userId: $userId, taskId: $taskId) {
+      id
+      description
+      workDate
+      createdAt
+      updatedAt
       user {
         id
         name

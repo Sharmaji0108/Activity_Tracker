@@ -1,14 +1,18 @@
 import { useMemo, useState } from "react";
-import { useQuery } from "@apollo/client";
+import { useApolloClient, useQuery } from "@apollo/client";
+import { Download } from "lucide-react";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
 import { getUserInitials } from "../components/Navbar";
 import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
 import {
   DAILY_WORK_ENTRIES_QUERY,
+  DAILY_WORK_REPORT_QUERY,
   TASKS_QUERY,
   USERS_QUERY,
 } from "../graphql/queries";
+import { getLocalTodayKey } from "../utils/dashboardHelpers";
+import { exportDailyWorkReportToExcel } from "../utils/dailyWorkExport";
 
 function formatDate(dateValue, useUtc = false) {
   if (!dateValue) {
@@ -34,22 +38,47 @@ function getFriendlyError(error) {
   if (gqlError?.message) {
     return gqlError.message;
   }
+  const networkGqlError = error.networkError?.result?.errors?.[0];
+  if (networkGqlError?.message) {
+    return networkGqlError.message;
+  }
   if (error.networkError) {
     return "Unable to reach the server. Please check your connection and try again.";
   }
   return "Failed to load daily work entries. Please try again.";
 }
 
+function isMissingReportFieldError(error) {
+  const allErrors = [
+    ...(error?.graphQLErrors || []),
+    ...(error?.networkError?.result?.errors || []),
+  ];
+  return allErrors.some((err) => {
+    const msg = String(err?.message || "");
+    const code = err?.extensions?.code;
+    return (
+      code === "GRAPHQL_VALIDATION_FAILED" ||
+      msg.includes("Cannot query field \"dailyWorkReport\"") ||
+      msg.includes("Cannot query field 'dailyWorkReport'") ||
+      msg.includes("Unknown argument \"userId\" on field \"Query.dailyWorkReport\"")
+    );
+  });
+}
+
 export default function DailyWork() {
+  const apolloClient = useApolloClient();
   const { role } = useAuth();
   const isAdmin = role === "ADMIN";
 
   const [searchTerm, setSearchTerm] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [taskFilter, setTaskFilter] = useState("");
-  const [workDateFilter, setWorkDateFilter] = useState("");
+  const [workDateFilter, setWorkDateFilter] = useState(() =>
+    isAdmin ? getLocalTodayKey() : ""
+  );
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const [successMessage, setSuccessMessage] = useState("");
+  const [exportingReport, setExportingReport] = useState(false);
+  const [feedback, setFeedback] = useState({ type: "", message: "" });
 
   const queryVariables = useMemo(() => {
     const vars = {};
@@ -122,11 +151,90 @@ export default function DailyWork() {
     const dateLabel = createdEntry?.workDate
       ? formatDate(createdEntry.workDate, true)
       : "";
-    setSuccessMessage(
-      dateLabel
+    setFeedback({
+      type: "success",
+      message: dateLabel
         ? `Daily work entry for ${dateLabel} has been recorded.`
-        : "Daily work entry has been recorded."
-    );
+        : "Daily work entry has been recorded.",
+    });
+  };
+
+  const handleDownloadReport = async () => {
+    if (!isAdmin || exportingReport) {
+      return;
+    }
+
+    if (!workDateFilter) {
+      setFeedback({
+        type: "error",
+        message: "Please select a date to download the daily work report.",
+      });
+      return;
+    }
+
+    setFeedback({ type: "", message: "" });
+    setExportingReport(true);
+
+    try {
+      const reportVariables = {
+        workDate: new Date(`${workDateFilter}T00:00:00.000Z`).toISOString(),
+      };
+      if (employeeFilter) {
+        reportVariables.userId = employeeFilter;
+      }
+      if (taskFilter) {
+        reportVariables.taskId = taskFilter;
+      }
+
+      let entries = [];
+      try {
+        const { data: reportData } = await apolloClient.query({
+          query: DAILY_WORK_REPORT_QUERY,
+          variables: reportVariables,
+          fetchPolicy: "network-only",
+        });
+        entries = reportData?.dailyWorkReport || [];
+      } catch (reportErr) {
+        if (!isMissingReportFieldError(reportErr)) {
+          throw reportErr;
+        }
+        // Fallback to existing dailyWorkEntries query if remote server has not deployed dailyWorkReport yet
+        const { data: entriesData } = await apolloClient.query({
+          query: DAILY_WORK_ENTRIES_QUERY,
+          variables: reportVariables,
+          fetchPolicy: "network-only",
+        });
+        entries = entriesData?.dailyWorkEntries || [];
+      }
+
+      const result = await exportDailyWorkReportToExcel({
+        entries,
+        selectedDate: workDateFilter,
+      });
+
+      if (!result.exported) {
+        setFeedback({
+          type: "error",
+          message:
+            result.message || "No daily work records found for this date.",
+        });
+        return;
+      }
+
+      setFeedback({
+        type: "success",
+        message: `Downloaded ${result.filename} (${result.count} ${
+          result.count === 1 ? "record" : "records"
+        }).`,
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: getFriendlyError(err),
+      });
+    } finally {
+      setExportingReport(false);
+    }
   };
 
   return (
@@ -172,7 +280,7 @@ export default function DailyWork() {
             type="button"
             className="db-btn db-btn-primary"
             onClick={() => {
-              setSuccessMessage("");
+              setFeedback({ type: "", message: "" });
               setIsModalOpen(true);
             }}
           >
@@ -195,14 +303,21 @@ export default function DailyWork() {
         </div>
       </section>
 
-      {successMessage && (
-        <div className="db-alert-success" role="status">
-          <span>{successMessage}</span>
+      {feedback.message && (
+        <div
+          className={
+            feedback.type === "error"
+              ? "db-alert-error db-alert-banner"
+              : "db-alert-success"
+          }
+          role={feedback.type === "error" ? "alert" : "status"}
+        >
+          <span>{feedback.message}</span>
           <button
             type="button"
             className="db-alert-dismiss"
-            onClick={() => setSuccessMessage("")}
-            aria-label="Dismiss success message"
+            onClick={() => setFeedback({ type: "", message: "" })}
+            aria-label="Dismiss message"
           >
             ✕
           </button>
@@ -285,9 +400,24 @@ export default function DailyWork() {
               type="date"
               className="db-select"
               value={workDateFilter}
-              onChange={(e) => setWorkDateFilter(e.target.value)}
+              onChange={(e) => {
+                setWorkDateFilter(e.target.value);
+                setFeedback({ type: "", message: "" });
+              }}
               aria-label="Filter by work date"
             />
+
+            {isAdmin && (
+              <button
+                type="button"
+                className="db-btn db-btn-secondary"
+                onClick={handleDownloadReport}
+                disabled={exportingReport}
+              >
+                <Download size={15} strokeWidth={1.85} aria-hidden="true" />
+                <span>{exportingReport ? "Exporting..." : "Download Excel"}</span>
+              </button>
+            )}
 
             {hasActiveFilters && (
               <button

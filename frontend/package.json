@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@apollo/client": "^3.11.10",
+    "exceljs": "^4.4.0",
     "graphql": "^16.9.0",
     "graphql-sse": "^2.6.4",
     "lucide-react": "^1.89.0",
