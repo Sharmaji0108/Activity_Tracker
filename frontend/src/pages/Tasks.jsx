@@ -1,8 +1,10 @@
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "@apollo/client";
-import { Trash2 } from "lucide-react";
+import { Link } from "react-router-dom";
+import { NotebookPen, Trash2 } from "lucide-react";
 import ConfirmDeleteTaskModal from "../components/ConfirmDeleteTaskModal";
 import CreateTaskModal from "../components/CreateTaskModal";
+import EntityNotesModal from "../components/EntityNotesModal";
 import { useAuth } from "../context/AuthContext";
 import {
   DELETE_TASK_MUTATION,
@@ -75,6 +77,7 @@ export default function Tasks() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pendingDeleteTask, setPendingDeleteTask] = useState(null);
   const [deleteModalError, setDeleteModalError] = useState("");
+  const [notesTarget, setNotesTarget] = useState(null);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
   const [updatingTaskId, setUpdatingTaskId] = useState(null);
 
@@ -469,7 +472,12 @@ export default function Tasks() {
                     <tr key={task.id}>
                       <td data-label="Task">
                         <div className="db-task-title-cell">
-                          <span className="db-table-name">{task.title}</span>
+                          <Link
+                            to={`${isAdmin ? "/admin/tasks" : "/employee/tasks"}/${task.id}`}
+                            className="db-table-name db-task-title-link"
+                          >
+                            {task.title}
+                          </Link>
                           {isAdmin && task.description && (
                             <span className="db-task-desc">{task.description}</span>
                           )}
@@ -555,6 +563,25 @@ export default function Tasks() {
                               <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
                             </button>
                           )}
+
+                          <button
+                            type="button"
+                            className="db-icon-btn db-icon-btn--note"
+                            title="Task Notes"
+                            aria-label={`Open notes for task ${task.title}`}
+                            disabled={deletingTask}
+                            onClick={() =>
+                              setNotesTarget({
+                                entityType: "TASK",
+                                id: task.id,
+                                title: task.title,
+                                status: task.status || null,
+                                date: task.deadline || null,
+                              })
+                            }
+                          >
+                            <NotebookPen size={15} strokeWidth={2} aria-hidden="true" />
+                          </button>
                         </div>
                       </td>
                     </tr>
@@ -583,6 +610,11 @@ export default function Tasks() {
           }
         }}
         onConfirm={handleConfirmDeleteTask}
+      />
+
+      <EntityNotesModal
+        target={notesTarget}
+        onClose={() => setNotesTarget(null)}
       />
     </>
   );

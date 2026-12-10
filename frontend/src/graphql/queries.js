@@ -125,6 +125,18 @@ export const NOTES_QUERY = gql`
       isPinned
       isArchived
       labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
       createdAt
       updatedAt
     }
@@ -142,6 +154,162 @@ export const ARCHIVED_NOTES_QUERY = gql`
       isPinned
       isArchived
       labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const TASK_DETAILS_QUERY = gql`
+  query TaskDetails($taskId: ID!) {
+    task(taskId: $taskId) {
+      id
+      title
+      description
+      status
+      priority
+      deadline
+      createdAt
+      updatedAt
+      createdBy {
+        id
+        name
+        email
+      }
+      assignedTo {
+        id
+        name
+        email
+      }
+    }
+  }
+`;
+
+export const SEARCH_TASKS_QUERY = gql`
+  query SearchTasks($search: String!) {
+    searchTasks(search: $search) {
+      id
+      title
+      status
+    }
+  }
+`;
+
+export const SEARCH_WORK_ITEMS_QUERY = gql`
+  query SearchWorkItems($search: String!) {
+    searchWorkItems(search: $search) {
+      id
+      entityType
+      title
+      status
+      date
+    }
+  }
+`;
+
+export const GET_NOTES_BY_TASK_QUERY = gql`
+  query GetNotesByTask($taskId: ID!) {
+    getNotesByTask(taskId: $taskId) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const GET_TASKS_BY_NOTE_QUERY = gql`
+  query GetTasksByNote($noteId: ID!) {
+    getTasksByNote(noteId: $noteId) {
+      id
+      title
+      status
+    }
+  }
+`;
+
+export const SEARCH_NOTES_QUERY = gql`
+  query SearchNotes($search: String) {
+    searchNotes(search: $search) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const GET_NOTES_BY_ENTITY_QUERY = gql`
+  query GetNotesByEntity($entityType: LinkedEntityType!, $entityId: ID!) {
+    getNotesByEntity(entityType: $entityType, entityId: $entityId) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
       createdAt
       updatedAt
     }

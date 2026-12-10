@@ -10,6 +10,7 @@ import Employees from "./pages/Employees";
 import Login from "./pages/Login";
 import Notes from "./pages/Notes";
 import Profile from "./pages/Profile";
+import TaskDetails from "./pages/TaskDetails";
 import Tasks from "./pages/Tasks";
 
 function RootRedirect() {
@@ -42,6 +43,7 @@ export default function App() {
           <Route path="/admin/dashboard" element={<AdminDashboard />} />
           <Route path="/admin/employees" element={<Employees />} />
           <Route path="/admin/tasks" element={<Tasks />} />
+          <Route path="/admin/tasks/:taskId" element={<TaskDetails />} />
           <Route path="/admin/daily-work" element={<DailyWork />} />
           <Route path="/admin/profile" element={<Profile />} />
           <Route path="/admin/notes" element={<Notes />} />
@@ -52,6 +54,7 @@ export default function App() {
         <Route element={<EmployeeLayout />}>
           <Route path="/employee/dashboard" element={<EmployeeDashboard />} />
           <Route path="/employee/tasks" element={<Tasks />} />
+          <Route path="/employee/tasks/:taskId" element={<TaskDetails />} />
           <Route path="/employee/daily-work" element={<DailyWork />} />
           <Route path="/employee/profile" element={<Profile />} />
           <Route path="/employee/notes" element={<Notes />} />

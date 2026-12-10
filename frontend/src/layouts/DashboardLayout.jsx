@@ -22,7 +22,12 @@ export default function DashboardLayout({ routeTitles, defaultTitle }) {
     return () => clearTimeout(timer);
   }, [lastEvent, clearLastEvent]);
 
-  const pageTitle = routeTitles[location.pathname] || defaultTitle;
+  const pageTitle =
+    routeTitles[location.pathname] ||
+    (location.pathname.startsWith("/admin/tasks/") ||
+    location.pathname.startsWith("/employee/tasks/")
+      ? "Task Details"
+      : defaultTitle);
 
   return (
     <div

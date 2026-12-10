@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "@apollo/client";
 import ConfirmDeleteNoteModal from "../components/ConfirmDeleteNoteModal";
 import NoteCard from "../components/NoteCard";
 import NoteEditModal from "../components/NoteEditModal";
+import TaskLinkerField from "../components/TaskLinkerField";
 import {
   ARCHIVE_NOTE_MUTATION,
   CREATE_NOTE_MUTATION,
@@ -48,6 +49,7 @@ export default function Notes() {
   const [newColor, setNewColor] = useState("#ffffff");
   const [newIsPinned, setNewIsPinned] = useState(false);
   const [newLabels, setNewLabels] = useState([]);
+  const [newLinkedTasks, setNewLinkedTasks] = useState([]);
   const [customNewLabel, setCustomNewLabel] = useState("");
   const [composerError, setComposerError] = useState("");
 
@@ -180,6 +182,7 @@ export default function Notes() {
     setNewColor("#ffffff");
     setNewIsPinned(false);
     setNewLabels([]);
+    setNewLinkedTasks([]);
     setCustomNewLabel("");
     setComposerError("");
   };
@@ -246,6 +249,10 @@ export default function Notes() {
             color: newColor,
             isPinned: newIsPinned,
             labels: newLabels,
+            linkedItems: newLinkedTasks.map((item) => ({
+              entityType: item.entityType || "TASK",
+              entityId: item.id,
+            })),
           },
         },
       });
@@ -657,52 +664,65 @@ export default function Notes() {
                 </div>
               )}
 
-              <div className="notes-composer-labels">
-                <div className="notes-label-choices">
-                  {composerLabelChoices.map((lbl) => {
-                    const selected = newLabels.some(
-                      (item) => item.toLowerCase() === lbl.toLowerCase()
-                    );
-                    return (
-                      <button
-                        key={lbl}
-                        type="button"
-                        className={`notes-label-chip ${
-                          selected ? "notes-label-chip--selected" : ""
-                        }`}
-                        onClick={() => toggleComposerLabel(lbl)}
-                        disabled={creatingNote}
-                      >
-                        {lbl}
-                      </button>
-                    );
-                  })}
+              <div className="notes-labels-tasks-grid">
+                <div className="notes-composer-labels">
+                  <span className="notes-meta-label">Labels</span>
+                  <div className="notes-label-choices">
+                    {composerLabelChoices.map((lbl) => {
+                      const selected = newLabels.some(
+                        (item) => item.toLowerCase() === lbl.toLowerCase()
+                      );
+                      return (
+                        <button
+                          key={lbl}
+                          type="button"
+                          className={`notes-label-chip ${
+                            selected ? "notes-label-chip--selected" : ""
+                          }`}
+                          onClick={() => toggleComposerLabel(lbl)}
+                          disabled={creatingNote}
+                        >
+                          {lbl}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="notes-custom-label-row">
+                    <input
+                      type="text"
+                      className="notes-custom-label-input"
+                      placeholder="Custom label..."
+                      value={customNewLabel}
+                      onChange={(e) => setCustomNewLabel(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleAddCustomComposerLabel();
+                        }
+                      }}
+                      disabled={creatingNote}
+                      maxLength={40}
+                    />
+                    <button
+                      type="button"
+                      className="db-btn db-btn-secondary db-btn-sm"
+                      onClick={handleAddCustomComposerLabel}
+                      disabled={creatingNote || !customNewLabel.trim()}
+                    >
+                      Add
+                    </button>
+                  </div>
                 </div>
 
-                <div className="notes-custom-label-row">
-                  <input
-                    type="text"
-                    className="notes-custom-label-input"
-                    placeholder="Custom label..."
-                    value={customNewLabel}
-                    onChange={(e) => setCustomNewLabel(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        e.preventDefault();
-                        handleAddCustomComposerLabel();
-                      }
-                    }}
+                <div className="notes-composer-link-tasks">
+                  <span className="notes-meta-label">Link Tasks &amp; Daily Work</span>
+                  <TaskLinkerField
+                    selectedItems={newLinkedTasks}
+                    onChange={setNewLinkedTasks}
                     disabled={creatingNote}
-                    maxLength={40}
+                    idPrefix="composer-work-linker"
                   />
-                  <button
-                    type="button"
-                    className="db-btn db-btn-secondary db-btn-sm"
-                    onClick={handleAddCustomComposerLabel}
-                    disabled={creatingNote || !customNewLabel.trim()}
-                  >
-                    Add
-                  </button>
                 </div>
               </div>
 

@@ -166,6 +166,18 @@ export const CREATE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
       createdAt
       updatedAt
     }
@@ -183,6 +195,18 @@ export const UPDATE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
       createdAt
       updatedAt
     }
@@ -240,8 +264,32 @@ export const RESTORE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
       createdAt
       updatedAt
     }
+  }
+`;
+
+export const LINK_NOTE_TO_TASK_MUTATION = gql`
+  mutation LinkNoteToTask($noteId: ID!, $taskId: ID!) {
+    linkNoteToTask(noteId: $noteId, taskId: $taskId)
+  }
+`;
+
+export const UNLINK_NOTE_FROM_TASK_MUTATION = gql`
+  mutation UnlinkNoteFromTask($noteId: ID!, $taskId: ID!) {
+    unlinkNoteFromTask(noteId: $noteId, taskId: $taskId)
   }
 `;

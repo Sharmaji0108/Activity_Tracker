@@ -8,6 +8,25 @@ const DailyWorkEntry = require("../models/DailyWorkEntry");
 const Note = require("../models/Note");
 const typeDefs = require("./typeDefs");
 const {
+  assertUserCanAccessTask,
+  validateAuthorizedTaskIds,
+  validateAuthorizedLinkedItems,
+  searchAuthorizedTasks,
+  searchAuthorizedLinkedItems,
+  syncNoteTaskLinks,
+  syncNoteLinkedEntities,
+  linkNoteToTask,
+  unlinkNoteFromTask,
+  getNotesByLinkedEntity,
+  getLinkedNotesByTask,
+  getLinkedTasksByNote,
+  getLinkedEntitiesByNote,
+  hydrateLinkedMaps,
+  removeLinksForNote,
+  removeLinksForTask,
+  removeLinksForDailyWork,
+} = require("../services/noteTaskLinkService");
+const {
   createGraphQLError,
   requireAuth,
   requireAdmin,
@@ -390,6 +409,25 @@ async function setEmployeeAccountStatus({
 // ==========================================
 // Resolvers
 // ==========================================
+async function attachLinkedTasksToNotes(notes, auth) {
+  if (!Array.isArray(notes) || !notes.length) {
+    return [];
+  }
+  const noteIds = notes.map((note) => note._id || note.id).filter(Boolean);
+  const { tasksByNoteMap, entitiesByNoteMap } = await hydrateLinkedMaps(
+    noteIds,
+    auth
+  );
+  return notes.map((note) => {
+    const plain = typeof note.toObject === "function" ? note.toObject() : { ...note };
+    const id = (plain._id || plain.id)?.toString();
+    plain.id = id;
+    plain.linkedTasks = tasksByNoteMap.get(id) || [];
+    plain.linkedEntities = entitiesByNoteMap.get(id) || [];
+    return plain;
+  });
+}
+
 const resolvers = {
   DateTime: DateTimeScalar,
 
@@ -520,7 +558,8 @@ const resolvers = {
         label,
       });
 
-      return Note.find(filter).sort({ isPinned: -1, updatedAt: -1 });
+      const notes = await Note.find(filter).sort({ isPinned: -1, updatedAt: -1 });
+      return attachLinkedTasksToNotes(notes, auth);
     },
 
     archivedNotes: async (_, { search, label } = {}, context) => {
@@ -532,7 +571,54 @@ const resolvers = {
         label,
       });
 
-      return Note.find(filter).sort({ updatedAt: -1 });
+      const notes = await Note.find(filter).sort({ updatedAt: -1 });
+      return attachLinkedTasksToNotes(notes, auth);
+    },
+
+    task: async (_, { taskId }, context) => {
+      const auth = await requireAuth(context);
+      const task = await assertUserCanAccessTask(taskId, auth);
+      await task.populate(["createdBy", "assignedTo"]);
+      return task;
+    },
+
+    searchTasks: async (_, { search }, context) => {
+      const auth = await requireAuth(context);
+      return searchAuthorizedTasks(search, auth);
+    },
+
+    searchWorkItems: async (_, { search }, context) => {
+      const auth = await requireAuth(context);
+      return searchAuthorizedLinkedItems(search, auth);
+    },
+
+    getNotesByTask: async (_, { taskId }, context) => {
+      const auth = await requireAuth(context);
+      const notes = await getLinkedNotesByTask(taskId, auth);
+      return attachLinkedTasksToNotes(notes, auth);
+    },
+
+    getNotesByEntity: async (_, { entityType, entityId }, context) => {
+      const auth = await requireAuth(context);
+      const notes = await getNotesByLinkedEntity(entityType, entityId, auth);
+      return attachLinkedTasksToNotes(notes, auth);
+    },
+
+    getTasksByNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      return getLinkedTasksByNote(noteId, auth);
+    },
+
+    searchNotes: async (_, { search } = {}, context) => {
+      const auth = await requireAuth(context);
+      const filter = buildOwnedNotesQuery({
+        userId: auth.userId,
+        isArchived: false,
+        search,
+      });
+
+      const notes = await Note.find(filter).sort({ isPinned: -1, updatedAt: -1 });
+      return attachLinkedTasksToNotes(notes, auth);
     },
   },
 
@@ -917,6 +1003,8 @@ const resolvers = {
           sessionOptions
         );
 
+        await removeLinksForTask(task._id, session);
+
         const deletedTask = await Task.findByIdAndDelete(
           task._id,
           sessionOptions
@@ -1057,10 +1145,18 @@ const resolvers = {
         );
       }
 
-      const deletedEntry = await DailyWorkEntry.findByIdAndDelete(entry._id);
-      if (!deletedEntry) {
-        throw createGraphQLError("Daily work entry not found.", "NOT_FOUND");
-      }
+      await runWithOptionalTransaction(async (session) => {
+        const sessionOptions = session ? { session } : {};
+        const deletedEntry = await DailyWorkEntry.findByIdAndDelete(
+          entry._id,
+          sessionOptions
+        );
+        if (!deletedEntry) {
+          throw createGraphQLError("Daily work entry not found.", "NOT_FOUND");
+        }
+
+        await removeLinksForDailyWork(entry._id, session);
+      });
 
       return true;
     },
@@ -1087,14 +1183,46 @@ const resolvers = {
       const labels = sanitizeNoteLabels(input.labels);
       const isPinned = Boolean(input.isPinned);
 
-      return Note.create({
-        userId: auth.userId,
-        title,
-        content,
-        color,
-        isPinned,
-        isArchived: false,
-        labels,
+      if (input.linkedItems !== undefined) {
+        await validateAuthorizedLinkedItems(input.linkedItems, auth);
+      } else if (input.taskIds !== undefined) {
+        await validateAuthorizedTaskIds(input.taskIds, auth);
+      }
+
+      return runWithOptionalTransaction(async (session) => {
+        const created = await Note.create(
+          [
+            {
+              userId: auth.userId,
+              title,
+              content,
+              color,
+              isPinned,
+              isArchived: false,
+              labels,
+            },
+          ],
+          session ? { session } : undefined
+        );
+        const note = Array.isArray(created) ? created[0] : created;
+
+        if (Array.isArray(input.linkedItems) && input.linkedItems.length > 0) {
+          await syncNoteLinkedEntities({
+            noteId: note._id,
+            linkedItems: input.linkedItems,
+            auth,
+            session,
+          });
+        } else if (Array.isArray(input.taskIds) && input.taskIds.length > 0) {
+          await syncNoteTaskLinks({
+            noteId: note._id,
+            taskIds: input.taskIds,
+            auth,
+            session,
+          });
+        }
+
+        return note;
       });
     },
 
@@ -1129,6 +1257,12 @@ const resolvers = {
         );
       }
 
+      if (input.linkedItems !== undefined) {
+        await validateAuthorizedLinkedItems(input.linkedItems, auth);
+      } else if (input.taskIds !== undefined) {
+        await validateAuthorizedTaskIds(input.taskIds, auth);
+      }
+
       note.title = nextTitle;
       note.content = nextContent;
 
@@ -1148,22 +1282,49 @@ const resolvers = {
         note.labels = sanitizeNoteLabels(input.labels);
       }
 
-      await note.save();
-      return note;
+      return runWithOptionalTransaction(async (session) => {
+        await note.save(session ? { session } : undefined);
+
+        if (input.linkedItems !== undefined) {
+          await syncNoteLinkedEntities({
+            noteId: note._id,
+            linkedItems: input.linkedItems,
+            auth,
+            session,
+          });
+        } else if (input.taskIds !== undefined) {
+          await syncNoteTaskLinks({
+            noteId: note._id,
+            taskIds: input.taskIds,
+            auth,
+            session,
+          });
+        }
+
+        return note;
+      });
     },
 
     deleteNote: async (_, { noteId }, context) => {
       const auth = await requireAuth(context);
       assertValidObjectId(noteId, "noteId");
 
-      const deletedNote = await Note.findOneAndDelete({
-        _id: noteId,
-        userId: auth.userId,
-      });
+      await runWithOptionalTransaction(async (session) => {
+        const sessionOptions = session ? { session } : {};
+        const deletedNote = await Note.findOneAndDelete(
+          {
+            _id: noteId,
+            userId: auth.userId,
+          },
+          sessionOptions
+        );
 
-      if (!deletedNote) {
-        throw createGraphQLError("Note not found.", "NOT_FOUND");
-      }
+        if (!deletedNote) {
+          throw createGraphQLError("Note not found.", "NOT_FOUND");
+        }
+
+        await removeLinksForNote(deletedNote._id, auth.userId, session);
+      });
 
       return true;
     },
@@ -1194,6 +1355,17 @@ const resolvers = {
       note.isArchived = false;
       await note.save();
       return note;
+    },
+
+    linkNoteToTask: async (_, { noteId, taskId }, context) => {
+      const auth = await requireAuth(context);
+      await linkNoteToTask({ noteId, taskId, auth });
+      return true;
+    },
+
+    unlinkNoteFromTask: async (_, { noteId, taskId }, context) => {
+      const auth = await requireAuth(context);
+      return unlinkNoteFromTask({ noteId, taskId, auth });
     },
   },
 
@@ -1293,9 +1465,35 @@ const resolvers = {
       ),
   },
 
+  TaskSummary: {
+    id: (parent) => parent.id || parent._id?.toString(),
+  },
+
   Note: {
     id: (parent) => parent.id || parent._id?.toString(),
     userId: (parent) => extractId(parent.userId),
+    linkedTasks: async (parent, _, context) => {
+      if (Array.isArray(parent.linkedTasks)) {
+        return parent.linkedTasks;
+      }
+      const auth = await requireAuth(context);
+      const noteId = parent.id || parent._id?.toString();
+      if (!noteId) {
+        return [];
+      }
+      return getLinkedTasksByNote(noteId, auth);
+    },
+    linkedEntities: async (parent, _, context) => {
+      if (Array.isArray(parent.linkedEntities)) {
+        return parent.linkedEntities;
+      }
+      const auth = await requireAuth(context);
+      const noteId = parent.id || parent._id?.toString();
+      if (!noteId) {
+        return [];
+      }
+      return getLinkedEntitiesByNote(noteId, auth);
+    },
     createdAt: (parent) =>
       parent.createdAt ? new Date(parent.createdAt).toISOString() : null,
     updatedAt: (parent) =>

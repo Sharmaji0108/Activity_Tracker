@@ -56,14 +56,100 @@ const taskSchema = new mongoose.Schema(
       type: Date,
       default: null,
     },
+    titleNormalized: {
+      type: String,
+      trim: true,
+      lowercase: true,
+      default: "",
+    },
   },
   {
     timestamps: true,
   }
 );
 
-taskSchema.index({ assignedTo: 1 });
+const normalizeTaskTitle = (title) =>
+  typeof title === "string" ? title.trim().toLowerCase() : "";
+
+taskSchema.pre("validate", function syncNormalizedTitle() {
+  if (typeof this.title === "string") {
+    this.titleNormalized = normalizeTaskTitle(this.title);
+  } else if (!this.titleNormalized) {
+    this.titleNormalized = "";
+  }
+});
+
+taskSchema.pre("findOneAndUpdate", function syncUpdatedNormalizedTitle() {
+  const update = this.getUpdate();
+  if (!update) {
+    return;
+  }
+
+  const nextTitle =
+    typeof update.title === "string"
+      ? update.title
+      : update.$set && typeof update.$set.title === "string"
+      ? update.$set.title
+      : null;
+
+  if (nextTitle !== null) {
+    if (!update.$set) {
+      update.$set = {};
+    }
+    update.$set.titleNormalized = normalizeTaskTitle(nextTitle);
+  }
+});
+
+// Compound index covers both assignedTo filtering and authorized prefix title search.
+taskSchema.index({ assignedTo: 1, titleNormalized: 1 });
+taskSchema.index({ titleNormalized: 1 });
 taskSchema.index({ createdBy: 1 });
 taskSchema.index({ status: 1 });
 
-module.exports = mongoose.model("Task", taskSchema);
+const Task = mongoose.model("Task", taskSchema);
+
+/**
+ * Safely populates missing or stale titleNormalized values on existing Task records.
+ */
+const backfillTaskNormalizedTitles = async () => {
+  const tasksToUpdate = await Task.find({
+    $or: [
+      { titleNormalized: { $exists: false } },
+      { titleNormalized: null },
+      { titleNormalized: "" },
+    ],
+  })
+    .select("_id title titleNormalized")
+    .lean();
+
+  if (!tasksToUpdate.length) {
+    return 0;
+  }
+
+  const operations = tasksToUpdate
+    .map((task) => {
+      const normalized = normalizeTaskTitle(task.title);
+      if (!normalized || normalized === task.titleNormalized) {
+        return null;
+      }
+      return {
+        updateOne: {
+          filter: { _id: task._id },
+          update: { $set: { titleNormalized: normalized } },
+        },
+      };
+    })
+    .filter(Boolean);
+
+  if (!operations.length) {
+    return 0;
+  }
+
+  const result = await Task.bulkWrite(operations, { ordered: false });
+  return result.modifiedCount || 0;
+};
+
+Task.normalizeTaskTitle = normalizeTaskTitle;
+Task.backfillTaskNormalizedTitles = backfillTaskNormalizedTitles;
+
+module.exports = Task;

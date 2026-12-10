@@ -1,8 +1,9 @@
 import { useMemo, useState } from "react";
 import { useApolloClient, useMutation, useQuery } from "@apollo/client";
-import { Download, Trash2 } from "lucide-react";
+import { Download, NotebookPen, Trash2 } from "lucide-react";
 import ConfirmDeleteDailyWorkModal from "../components/ConfirmDeleteDailyWorkModal";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
+import EntityNotesModal from "../components/EntityNotesModal";
 import { getUserInitials } from "../components/Navbar";
 import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
@@ -81,6 +82,7 @@ export default function DailyWork() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
   const [deleteModalError, setDeleteModalError] = useState("");
+  const [notesTarget, setNotesTarget] = useState(null);
   const [exportingReport, setExportingReport] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
 
@@ -579,22 +581,43 @@ export default function DailyWork() {
                       </td>
 
                       <td data-label="Actions">
-                        {canDeleteEntry && (
+                        <div className="db-task-action-cell">
+                          {canDeleteEntry && (
+                            <button
+                              type="button"
+                              className="db-icon-btn db-icon-btn--danger"
+                              title="Delete Daily Work Entry"
+                              aria-label="Delete daily work entry"
+                              disabled={deletingEntry}
+                              onClick={() => {
+                                setDeleteModalError("");
+                                setFeedback({ type: "", message: "" });
+                                setPendingDeleteEntry(entry);
+                              }}
+                            >
+                              <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                            </button>
+                          )}
+
                           <button
                             type="button"
-                            className="db-icon-btn db-icon-btn--danger"
-                            title="Delete Daily Work Entry"
-                            aria-label="Delete daily work entry"
+                            className="db-icon-btn db-icon-btn--note"
+                            title="Daily Work Notes"
+                            aria-label="Open daily work notes"
                             disabled={deletingEntry}
-                            onClick={() => {
-                              setDeleteModalError("");
-                              setFeedback({ type: "", message: "" });
-                              setPendingDeleteEntry(entry);
-                            }}
+                            onClick={() =>
+                              setNotesTarget({
+                                entityType: "DAILY_WORK",
+                                id: entry.id,
+                                title: entry.description,
+                                status: entry.task?.status || null,
+                                date: entry.workDate || null,
+                              })
+                            }
                           >
-                            <Trash2 size={15} strokeWidth={2} aria-hidden="true" />
+                            <NotebookPen size={15} strokeWidth={2} aria-hidden="true" />
                           </button>
-                        )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -623,6 +646,11 @@ export default function DailyWork() {
           }
         }}
         onConfirm={handleConfirmDeleteEntry}
+      />
+
+      <EntityNotesModal
+        target={notesTarget}
+        onClose={() => setNotesTarget(null)}
       />
     </>
   );

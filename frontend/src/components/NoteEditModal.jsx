@@ -1,4 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { useApolloClient } from "@apollo/client";
+import { GET_TASKS_BY_NOTE_QUERY } from "../graphql/queries";
+import TaskLinkerField from "./TaskLinkerField";
 import {
   formatNoteTimestamp,
   getNoteColorMeta,
@@ -13,25 +16,77 @@ export default function NoteEditModal({
   onClose,
   onSave,
 }) {
+  const client = useApolloClient();
   const [title, setTitle] = useState("");
   const [content, setContent] = useState("");
   const [color, setColor] = useState("#ffffff");
   const [isPinned, setIsPinned] = useState(false);
   const [labels, setLabels] = useState([]);
+  const [linkedItems, setLinkedItems] = useState([]);
   const [customLabel, setCustomLabel] = useState("");
   const [validationError, setValidationError] = useState("");
+  const itemsTouchedRef = useRef(false);
+
+  const isCreateMode = Boolean(note && !note.id);
 
   useEffect(() => {
-    if (note) {
-      setTitle(note.title || "");
-      setContent(note.content || "");
-      setColor(note.color || "#ffffff");
-      setIsPinned(Boolean(note.isPinned));
-      setLabels(Array.isArray(note.labels) ? note.labels : []);
-      setCustomLabel("");
-      setValidationError("");
+    if (!note) {
+      return undefined;
     }
-  }, [note]);
+
+    let cancelled = false;
+    itemsTouchedRef.current = false;
+
+    const initialEntities = Array.isArray(note.linkedEntities)
+      ? note.linkedEntities
+      : Array.isArray(note.linkedTasks)
+      ? note.linkedTasks.map((task) => ({
+          id: task.id,
+          entityType: "TASK",
+          title: task.title,
+          status: task.status || null,
+          date: null,
+        }))
+      : [];
+
+    setTitle(note.title || "");
+    setContent(note.content || "");
+    setColor(note.color || "#ffffff");
+    setIsPinned(Boolean(note.isPinned));
+    setLabels(Array.isArray(note.labels) ? note.labels : []);
+    setLinkedItems(initialEntities);
+    setCustomLabel("");
+    setValidationError("");
+
+    if (note.id && !Array.isArray(note.linkedEntities)) {
+      client
+        .query({
+          query: GET_TASKS_BY_NOTE_QUERY,
+          variables: { noteId: note.id },
+          fetchPolicy: "network-only",
+        })
+        .then(({ data }) => {
+          if (!cancelled && !itemsTouchedRef.current && Array.isArray(data?.getTasksByNote)) {
+            setLinkedItems(
+              data.getTasksByNote.map((task) => ({
+                id: task.id,
+                entityType: "TASK",
+                title: task.title,
+                status: task.status || null,
+                date: null,
+              }))
+            );
+          }
+        })
+        .catch(() => {
+          // Keep initial fallback if refresh fails silently
+        });
+    }
+
+    return () => {
+      cancelled = true;
+    };
+  }, [note, client]);
 
   useEffect(() => {
     if (!note) {
@@ -100,6 +155,10 @@ export default function NoteEditModal({
       color,
       isPinned,
       labels,
+      linkedItems: linkedItems.map((item) => ({
+        entityType: item.entityType || "TASK",
+        entityId: item.id,
+      })),
     });
   };
 
@@ -137,7 +196,9 @@ export default function NoteEditModal({
       >
         <div className="db-modal-header notes-modal-header">
           <div className="notes-edit-header-left">
-            <h3 id="edit-note-modal-title">Edit Note</h3>
+            <h3 id="edit-note-modal-title">
+              {isCreateMode ? "Create New Note" : "Edit Note"}
+            </h3>
             {note.updatedAt && (
               <p>Last updated {formatNoteTimestamp(note.updatedAt)}</p>
             )}
@@ -212,53 +273,68 @@ export default function NoteEditModal({
               maxLength={10000}
             />
 
-            <div className="notes-editor-meta-block">
-              <span className="notes-meta-label">Labels</span>
-              <div className="notes-label-choices">
-                {allLabelChoices.map((lbl) => {
-                  const selected = labels.some(
-                    (item) => item.toLowerCase() === lbl.toLowerCase()
-                  );
-                  return (
-                    <button
-                      key={lbl}
-                      type="button"
-                      className={`notes-label-chip ${
-                        selected ? "notes-label-chip--selected" : ""
-                      }`}
-                      onClick={() => toggleLabel(lbl)}
-                      disabled={loading}
-                    >
-                      {lbl}
-                    </button>
-                  );
-                })}
+            <div className="notes-labels-tasks-grid">
+              <div className="notes-editor-meta-block">
+                <span className="notes-meta-label">Labels</span>
+                <div className="notes-label-choices">
+                  {allLabelChoices.map((lbl) => {
+                    const selected = labels.some(
+                      (item) => item.toLowerCase() === lbl.toLowerCase()
+                    );
+                    return (
+                      <button
+                        key={lbl}
+                        type="button"
+                        className={`notes-label-chip ${
+                          selected ? "notes-label-chip--selected" : ""
+                        }`}
+                        onClick={() => toggleLabel(lbl)}
+                        disabled={loading}
+                      >
+                        {lbl}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="notes-custom-label-row">
+                  <input
+                    type="text"
+                    className="notes-custom-label-input"
+                    placeholder="Add custom label..."
+                    value={customLabel}
+                    onChange={(e) => setCustomLabel(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleAddCustomLabel();
+                      }
+                    }}
+                    disabled={loading}
+                    maxLength={40}
+                  />
+                  <button
+                    type="button"
+                    className="db-btn db-btn-secondary db-btn-sm"
+                    onClick={handleAddCustomLabel}
+                    disabled={loading || !customLabel.trim()}
+                  >
+                    Add Label
+                  </button>
+                </div>
               </div>
 
-              <div className="notes-custom-label-row">
-                <input
-                  type="text"
-                  className="notes-custom-label-input"
-                  placeholder="Add custom label..."
-                  value={customLabel}
-                  onChange={(e) => setCustomLabel(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      handleAddCustomLabel();
-                    }
+              <div className="notes-editor-meta-block">
+                <span className="notes-meta-label">Link Tasks &amp; Daily Work</span>
+                <TaskLinkerField
+                  selectedItems={linkedItems}
+                  onChange={(nextItems) => {
+                    itemsTouchedRef.current = true;
+                    setLinkedItems(nextItems);
                   }}
                   disabled={loading}
-                  maxLength={40}
+                  idPrefix="edit-modal-work-linker"
                 />
-                <button
-                  type="button"
-                  className="db-btn db-btn-secondary db-btn-sm"
-                  onClick={handleAddCustomLabel}
-                  disabled={loading || !customLabel.trim()}
-                >
-                  Add Label
-                </button>
               </div>
             </div>
 
@@ -305,7 +381,7 @@ export default function NoteEditModal({
                   <span>Saving...</span>
                 </>
               ) : (
-                "Save Changes"
+                isCreateMode ? "Save Note" : "Save Changes"
               )}
             </button>
           </div>

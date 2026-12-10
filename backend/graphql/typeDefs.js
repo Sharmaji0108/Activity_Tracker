@@ -94,6 +94,25 @@ const typeDefs = gql`
     updatedAt: DateTime!
   }
 
+  enum LinkedEntityType {
+    TASK
+    DAILY_WORK
+  }
+
+  type TaskSummary {
+    id: ID!
+    title: String!
+    status: TaskStatus!
+  }
+
+  type LinkedWorkItem {
+    id: ID!
+    entityType: LinkedEntityType!
+    title: String!
+    status: TaskStatus
+    date: DateTime
+  }
+
   type Note {
     id: ID!
     userId: ID!
@@ -103,6 +122,8 @@ const typeDefs = gql`
     isPinned: Boolean
     isArchived: Boolean
     labels: [String]
+    linkedTasks: [TaskSummary!]!
+    linkedEntities: [LinkedWorkItem!]!
     createdAt: String
     updatedAt: String
   }
@@ -140,12 +161,19 @@ const typeDefs = gql`
     workDate: DateTime!
 }
 
+  input LinkedWorkItemInput {
+    entityType: LinkedEntityType!
+    entityId: ID!
+  }
+
   input CreateNoteInput {
     title: String
     content: String
     color: String
     isPinned: Boolean
     labels: [String!]
+    taskIds: [ID!]
+    linkedItems: [LinkedWorkItemInput!]
   }
 
   input UpdateNoteInput {
@@ -155,6 +183,8 @@ const typeDefs = gql`
     isPinned: Boolean
     isArchived: Boolean
     labels: [String!]
+    taskIds: [ID!]
+    linkedItems: [LinkedWorkItemInput!]
   }
 
   # ==========================================
@@ -165,6 +195,13 @@ const typeDefs = gql`
     users: [User!]!
     employees(status: EmployeeStatus): [User!]!
     tasks(status: TaskStatus, assignedTo: ID): [Task!]!
+    task(taskId: ID!): Task!
+    searchTasks(search: String!): [TaskSummary!]!
+    searchWorkItems(search: String!): [LinkedWorkItem!]!
+    getNotesByTask(taskId: ID!): [Note!]!
+    getNotesByEntity(entityType: LinkedEntityType!, entityId: ID!): [Note!]!
+    getTasksByNote(noteId: ID!): [TaskSummary!]!
+    searchNotes(search: String): [Note!]!
     dailyWorkEntries(
       userId: ID
       taskId: ID
@@ -200,6 +237,8 @@ const typeDefs = gql`
     togglePinNote(noteId: ID!): Note!
     archiveNote(noteId: ID!): Note!
     restoreNote(noteId: ID!): Note!
+    linkNoteToTask(noteId: ID!, taskId: ID!): Boolean!
+    unlinkNoteFromTask(noteId: ID!, taskId: ID!): Boolean!
   }
 
   # ==========================================
