@@ -4,6 +4,7 @@ import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Calendar, Link2, Plus, StickyNote, Unlink } from "lucide-react";
 import LinkExistingNotesModal from "../components/LinkExistingNotesModal";
 import NoteEditModal from "../components/NoteEditModal";
+import UserAvatar from "../components/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import {
   CREATE_NOTE_MUTATION,
@@ -314,11 +315,17 @@ export default function TaskDetails() {
         <div className="task-details-meta-grid">
           <div className="task-details-meta-cell">
             <span className="notes-meta-label">Assigned To</span>
-            <span>{task.assignedTo?.name || "—"}</span>
+            <div className="db-table-user">
+              {task.assignedTo && <UserAvatar user={task.assignedTo} size="sm" />}
+              <span>{task.assignedTo?.name || "—"}</span>
+            </div>
           </div>
           <div className="task-details-meta-cell">
             <span className="notes-meta-label">Created By</span>
-            <span>{task.createdBy?.name || "—"}</span>
+            <div className="db-table-user">
+              {task.createdBy && <UserAvatar user={task.createdBy} size="sm" />}
+              <span>{task.createdBy?.name || "—"}</span>
+            </div>
           </div>
           <div className="task-details-meta-cell">
             <span className="notes-meta-label">Created At</span>

@@ -10,7 +10,23 @@ export const LOGIN_MUTATION = gql`
         email
         role
         status
+        avatarId
       }
+    }
+  }
+`;
+
+export const UPDATE_MY_AVATAR_MUTATION = gql`
+  mutation UpdateMyAvatar($avatarId: String!) {
+    updateMyAvatar(avatarId: $avatarId) {
+      id
+      name
+      email
+      role
+      status
+      avatarId
+      createdAt
+      updatedAt
     }
   }
 `;
@@ -23,6 +39,7 @@ export const CREATE_EMPLOYEE_MUTATION = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }
@@ -36,6 +53,7 @@ export const SET_EMPLOYEE_STATUS_MUTATION = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }
@@ -49,6 +67,7 @@ export const DEACTIVATE_EMPLOYEE_MUTATION = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }
@@ -62,6 +81,7 @@ export const REACTIVATE_EMPLOYEE_MUTATION = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }

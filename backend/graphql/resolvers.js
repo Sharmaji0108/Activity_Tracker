@@ -8,6 +8,12 @@ const DailyWorkEntry = require("../models/DailyWorkEntry");
 const Note = require("../models/Note");
 const typeDefs = require("./typeDefs");
 const {
+  DEFAULT_AVATAR_ID,
+  isValidStoredAvatarId,
+  isSelectableAvatarId,
+  resolveAvatarId,
+} = require("../constants/avatarCatalog");
+const {
   assertUserCanAccessTask,
   validateAuthorizedTaskIds,
   validateAuthorizedLinkedItems,
@@ -248,6 +254,7 @@ function getDeletedEmployeePlaceholder(fallbackDate) {
     email: "",
     role: "END_USER",
     status: "INACTIVE",
+    avatarId: DEFAULT_AVATAR_ID,
     createdBy: null,
     createdAt: timestamp,
     updatedAt: timestamp,
@@ -670,6 +677,35 @@ const resolvers = {
         token,
         user: safeUser,
       };
+    },
+
+    updateMyAvatar: async (_, { avatarId }, context) => {
+      const auth = await requireAuth(context);
+      const normalizedAvatarId =
+        typeof avatarId === "string" ? avatarId.trim() : "";
+
+      const canKeepRetiredSelfAvatar =
+        isValidStoredAvatarId(normalizedAvatarId) &&
+        auth.user.avatarId === normalizedAvatarId;
+
+      if (!isSelectableAvatarId(normalizedAvatarId) && !canKeepRetiredSelfAvatar) {
+        throw createGraphQLError(
+          "Invalid or unsupported avatar selection.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      const updatedUser = await User.findByIdAndUpdate(
+        auth.userId,
+        { $set: { avatarId: normalizedAvatarId } },
+        { returnDocument: "after", runValidators: true }
+      ).populate("createdBy");
+
+      if (!updatedUser) {
+        throw createGraphQLError("User account not found.", "NOT_FOUND");
+      }
+
+      return updatedUser;
     },
 
     createEmployee: async (_, { input }, context) => {
@@ -1413,6 +1449,7 @@ const resolvers = {
 
   User: {
     id: (parent) => parent.id || parent._id?.toString(),
+    avatarId: (parent) => resolveAvatarId(parent.avatarId),
     createdBy: async (parent) => {
       if (!parent.createdBy) {
         return null;

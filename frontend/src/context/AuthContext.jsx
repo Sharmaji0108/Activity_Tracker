@@ -122,6 +122,17 @@ export function AuthProvider({ children }) {
     clearSession("");
   }, [clearSession]);
 
+  const updateUser = useCallback((nextUser) => {
+    if (!nextUser) {
+      return;
+    }
+    setUser((prev) => {
+      const merged = { ...(prev || {}), ...nextUser };
+      sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(merged));
+      return merged;
+    });
+  }, []);
+
   const value = useMemo(
     () => ({
       user,
@@ -133,8 +144,9 @@ export function AuthProvider({ children }) {
       clearSessionNotice: () => setSessionNotice(""),
       login,
       logout,
+      updateUser,
     }),
-    [user, token, initializing, meLoading, sessionNotice, login, logout]
+    [user, token, initializing, meLoading, sessionNotice, login, logout, updateUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

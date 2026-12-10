@@ -10,6 +10,7 @@ const {
 const { createHandler: createSseHandler } = require("graphql-sse/lib/use/http");
 
 const connectDB = require("./config/database");
+const User = require("./models/User");
 const Task = require("./models/Task");
 const NoteTaskLink = require("./models/NoteTaskLink");
 const schema = require("./graphql/schema");
@@ -200,6 +201,7 @@ const startServer = async () => {
   try {
     validateRequiredEnv();
     await connectDB();
+    await User.backfillMissingAvatarIds();
     await Task.backfillTaskNormalizedTitles();
     await NoteTaskLink.migrateLegacyNoteTaskLinks();
 

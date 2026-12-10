@@ -4,7 +4,7 @@ import { Download, NotebookPen, Trash2 } from "lucide-react";
 import ConfirmDeleteDailyWorkModal from "../components/ConfirmDeleteDailyWorkModal";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
 import EntityNotesModal from "../components/EntityNotesModal";
-import { getUserInitials } from "../components/Navbar";
+import UserAvatar from "../components/UserAvatar";
 import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
 import { DELETE_DAILY_WORK_ENTRY_MUTATION } from "../graphql/mutations";
@@ -541,12 +541,7 @@ export default function DailyWork() {
                       {isAdmin && (
                         <td data-label="Employee">
                           <div className="db-table-user">
-                            <div
-                              className="db-avatar db-avatar--sm"
-                              aria-hidden="true"
-                            >
-                              {getUserInitials(entry.user?.name)}
-                            </div>
+                            <UserAvatar user={entry.user} size="sm" />
                             <span className="db-table-name">
                               {entry.user?.name || "—"}
                             </span>

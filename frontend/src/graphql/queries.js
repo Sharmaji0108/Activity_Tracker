@@ -8,6 +8,7 @@ export const ME_QUERY = gql`
       email
       role
       status
+      avatarId
       createdAt
       updatedAt
     }
@@ -22,6 +23,7 @@ export const USERS_QUERY = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }
@@ -35,6 +37,7 @@ export const EMPLOYEES_QUERY = gql`
       email
       role
       status
+      avatarId
       createdAt
     }
   }
@@ -54,11 +57,13 @@ export const TASKS_QUERY = gql`
       createdBy {
         id
         name
+        avatarId
       }
       assignedTo {
         id
         name
         email
+        avatarId
       }
     }
   }
@@ -76,6 +81,7 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
         id
         name
         email
+        avatarId
       }
       task {
         id
@@ -84,6 +90,7 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
       createdBy {
         id
         name
+        avatarId
       }
     }
   }
@@ -101,6 +108,7 @@ export const DAILY_WORK_REPORT_QUERY = gql`
         id
         name
         email
+        avatarId
       }
       task {
         id
@@ -109,6 +117,7 @@ export const DAILY_WORK_REPORT_QUERY = gql`
       createdBy {
         id
         name
+        avatarId
       }
     }
   }
@@ -187,11 +196,13 @@ export const TASK_DETAILS_QUERY = gql`
         id
         name
         email
+        avatarId
       }
       assignedTo {
         id
         name
         email
+        avatarId
       }
     }
   }

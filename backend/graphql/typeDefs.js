@@ -65,6 +65,7 @@ const typeDefs = gql`
     email: String!
     role: UserRole!
     status: UserStatus!
+    avatarId: String!
     createdBy: User
     createdAt: DateTime!
     updatedAt: DateTime!
@@ -221,6 +222,7 @@ const typeDefs = gql`
   # ==========================================
   type Mutation {
     login(email: String!, password: String!): AuthPayload!
+    updateMyAvatar(avatarId: String!): User!
     createEmployee(input: CreateEmployeeInput!): User!
     setEmployeeStatus(employeeId: ID!, status: EmployeeStatus!): User!
     deactivateEmployee(employeeId: ID!): User!

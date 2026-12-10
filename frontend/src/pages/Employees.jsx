@@ -3,7 +3,7 @@ import { useMutation, useQuery } from "@apollo/client";
 import ConfirmDeactivateModal from "../components/ConfirmDeactivateModal";
 import ConfirmDeleteEmployeeModal from "../components/ConfirmDeleteEmployeeModal";
 import CreateEmployeeModal from "../components/CreateEmployeeModal";
-import { getUserInitials } from "../components/Navbar";
+import UserAvatar from "../components/UserAvatar";
 import {
   DELETE_EMPLOYEE_MUTATION,
   SET_EMPLOYEE_STATUS_MUTATION,
@@ -474,12 +474,7 @@ export default function Employees() {
                     <tr key={employee.id}>
                       <td data-label="Employee Name">
                         <div className="db-table-user">
-                          <div
-                            className="db-avatar db-avatar--sm"
-                            aria-hidden="true"
-                          >
-                            {getUserInitials(employee.name)}
-                          </div>
+                          <UserAvatar user={employee} size="sm" />
                           <span className="db-table-name">{employee.name}</span>
                         </div>
                       </td>

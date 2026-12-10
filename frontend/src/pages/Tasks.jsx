@@ -5,6 +5,7 @@ import { NotebookPen, Trash2 } from "lucide-react";
 import ConfirmDeleteTaskModal from "../components/ConfirmDeleteTaskModal";
 import CreateTaskModal from "../components/CreateTaskModal";
 import EntityNotesModal from "../components/EntityNotesModal";
+import UserAvatar from "../components/UserAvatar";
 import { useAuth } from "../context/AuthContext";
 import {
   DELETE_TASK_MUTATION,
@@ -487,7 +488,10 @@ export default function Tasks() {
                       {isAdmin ? (
                         <>
                           <td data-label="Assigned To">
-                            {task.assignedTo?.name || "—"}
+                            <div className="db-table-user">
+                              <UserAvatar user={task.assignedTo} size="sm" />
+                              <span>{task.assignedTo?.name || "—"}</span>
+                            </div>
                           </td>
                           <td data-label="Created By" className="db-table-muted">
                             {task.createdBy?.name || "—"}

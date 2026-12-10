@@ -1,5 +1,6 @@
 import { useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import UserAvatar from "./UserAvatar";
 
 export function getUserInitials(name) {
   if (!name || typeof name !== "string") {
@@ -78,9 +79,7 @@ export default function Navbar({
         )}
 
         <div className="db-user-chip">
-          <div className="db-avatar" aria-hidden="true">
-            {getUserInitials(user?.name)}
-          </div>
+          <UserAvatar user={user} />
           <div className="db-user-info">
             <span className="db-user-name">{user?.name}</span>
             <span className="db-user-role">{role}</span>
