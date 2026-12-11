@@ -8,7 +8,10 @@ import EntityNotesModal from "../components/EntityNotesModal";
 import UserAvatar from "../components/UserAvatar";
 import WorkDescriptionPreview from "../components/WorkDescriptionPreview";
 import { useAuth } from "../context/AuthContext";
-import { DELETE_DAILY_WORK_ENTRY_MUTATION } from "../graphql/mutations";
+import {
+  DELETE_DAILY_WORK_ENTRY_MUTATION,
+  MARK_DAILY_WORK_AS_SEEN_MUTATION,
+} from "../graphql/mutations";
 import {
   DAILY_WORK_ENTRIES_QUERY,
   DAILY_WORK_REPORT_QUERY,
@@ -75,6 +78,7 @@ export default function DailyWork() {
   const highlightedEntryId = searchParams.get("entryId") || "";
   const paramWorkDate = searchParams.get("workDate");
   const highlightedRowRef = useRef(null);
+  const markingSeenIdsRef = useRef(new Set());
   const { role, user } = useAuth();
   const isAdmin = role === "ADMIN";
 
@@ -140,6 +144,26 @@ export default function DailyWork() {
       awaitRefetchQueries: true,
     }
   );
+
+  const [markDailyWorkAsSeen] = useMutation(MARK_DAILY_WORK_AS_SEEN_MUTATION);
+
+  const handleAdminViewEntry = (entry) => {
+    if (
+      !isAdmin ||
+      !entry?.id ||
+      entry.adminSeen ||
+      markingSeenIdsRef.current.has(entry.id)
+    ) {
+      return;
+    }
+
+    markingSeenIdsRef.current.add(entry.id);
+    markDailyWorkAsSeen({ variables: { id: entry.id } })
+      .catch(() => {})
+      .finally(() => {
+        markingSeenIdsRef.current.delete(entry.id);
+      });
+  };
 
   const { data: usersData } = useQuery(USERS_QUERY, {
     skip: !isAdmin,
@@ -580,7 +604,14 @@ export default function DailyWork() {
                       )}
 
                       <td data-label="Work Description">
-                        <WorkDescriptionPreview description={entry.description} />
+                        <WorkDescriptionPreview
+                          description={entry.description}
+                          seen={Boolean(entry.adminSeen)}
+                          showSeenIndicator={!isAdmin}
+                          onView={
+                            isAdmin ? () => handleAdminViewEntry(entry) : undefined
+                          }
+                        />
                       </td>
 
                       <td data-label="Related Task">

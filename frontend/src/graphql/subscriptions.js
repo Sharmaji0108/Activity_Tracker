@@ -26,6 +26,8 @@ export const ACTIVITY_UPDATED_SUBSCRIPTION = `
         id
         description
         workDate
+        adminSeen
+        adminSeenAt
         createdAt
         user {
           id

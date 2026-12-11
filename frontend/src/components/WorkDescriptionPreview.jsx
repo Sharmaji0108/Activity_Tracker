@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
-import { Eye, X } from "lucide-react";
+import { CheckCheck, Eye, X } from "lucide-react";
 
 const DEFAULT_PREVIEW_LIMIT = 50;
 
@@ -20,6 +20,9 @@ export function buildDescriptionPreview(description, maxLength = DEFAULT_PREVIEW
 export default function WorkDescriptionPreview({
   description,
   maxLength = DEFAULT_PREVIEW_LIMIT,
+  seen = false,
+  showSeenIndicator = false,
+  onView,
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const titleId = useId();
@@ -61,12 +64,30 @@ export default function WorkDescriptionPreview({
           {hasContent ? previewText : "—"}
         </span>
 
+        {showSeenIndicator && (
+          <span className="db-work-desc-seen-slot" aria-hidden="true">
+            {seen ? (
+              <CheckCheck
+                size={13}
+                strokeWidth={2.2}
+                className="db-work-desc-seen-icon"
+                aria-hidden="true"
+              />
+            ) : null}
+          </span>
+        )}
+
         <button
           type="button"
           className="db-work-desc-eye-btn"
           title="View Full Description"
           aria-label="View Full Description"
-          onClick={() => setIsOpen(true)}
+          onClick={() => {
+            setIsOpen(true);
+            if (typeof onView === "function") {
+              onView();
+            }
+          }}
         >
           <Eye size={15} strokeWidth={1.9} aria-hidden="true" />
         </button>

@@ -75,6 +75,8 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
       id
       description
       workDate
+      adminSeen
+      adminSeenAt
       createdAt
       updatedAt
       user {
@@ -102,6 +104,8 @@ export const DAILY_WORK_REPORT_QUERY = gql`
       id
       description
       workDate
+      adminSeen
+      adminSeenAt
       createdAt
       updatedAt
       user {

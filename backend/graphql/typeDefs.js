@@ -45,6 +45,7 @@ const typeDefs = gql`
     TASK_CREATED
     TASK_STATUS_UPDATED
     DAILY_WORK_CREATED
+    DAILY_WORK_SEEN
   }
 
   # =========================
@@ -91,6 +92,8 @@ const typeDefs = gql`
     description: String!
     workDate: DateTime!
     createdBy: User!
+    adminSeen: Boolean!
+    adminSeenAt: DateTime
     createdAt: DateTime!
     updatedAt: DateTime!
   }
@@ -233,6 +236,7 @@ const typeDefs = gql`
     updateTaskStatus(taskId: ID!, status: TaskStatus!): Task!
     deleteTask(taskId: ID!): Boolean!
     createDailyWorkEntry(input: CreateDailyWorkEntryInput!): DailyWorkEntry!
+    markDailyWorkAsSeen(id: ID!): DailyWorkEntry!
     deleteDailyWorkEntry(id: ID!): Boolean!
     createNote(input: CreateNoteInput!): Note!
     updateNote(noteId: ID!, input: UpdateNoteInput!): Note!

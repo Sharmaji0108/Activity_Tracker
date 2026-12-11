@@ -1167,6 +1167,51 @@ const resolvers = {
       return createdEntry;
     },
 
+    markDailyWorkAsSeen: async (_, { id }, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+      assertValidObjectId(id, "id");
+
+      const existing = await DailyWorkEntry.findById(id);
+      if (!existing) {
+        throw createGraphQLError("Daily work entry not found.", "NOT_FOUND");
+      }
+
+      if (existing.adminSeen) {
+        await existing.populate(["userId", "taskId", "createdBy"]);
+        return existing;
+      }
+
+      const updatedEntry = await DailyWorkEntry.findOneAndUpdate(
+        { _id: existing._id, adminSeen: { $ne: true } },
+        {
+          $set: {
+            adminSeen: true,
+            adminSeenAt: new Date(),
+          },
+        },
+        { returnDocument: "after" }
+      )
+        .populate("userId")
+        .populate("taskId")
+        .populate("createdBy");
+
+      const targetEntry = updatedEntry || (await existing.populate(["userId", "taskId", "createdBy"]));
+
+      if (updatedEntry) {
+        await publishActivityEvent({
+          type: ACTIVITY_EVENT_TYPES.DAILY_WORK_SEEN,
+          message: "Your daily work entry was viewed by Admin.",
+          targetUserId: targetEntry.userDeleted ? null : extractId(targetEntry.userId),
+          user: targetEntry.userId || null,
+          task: targetEntry.taskId || null,
+          dailyWorkEntry: targetEntry,
+        });
+      }
+
+      return targetEntry;
+    },
+
     deleteDailyWorkEntry: async (_, { id }, context) => {
       const auth = await requireAuth(context);
       assertValidObjectId(id, "id");
@@ -1484,6 +1529,8 @@ const resolvers = {
 
   DailyWorkEntry: {
     id: (parent) => parent.id || parent._id?.toString(),
+    adminSeen: (parent) => Boolean(parent.adminSeen),
+    adminSeenAt: (parent) => parent.adminSeenAt || null,
     user: async (parent) =>
       resolveUserReference(
         parent.userId,

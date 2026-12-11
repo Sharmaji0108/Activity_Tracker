@@ -2235,7 +2235,7 @@
   align-items: center;
   flex-direction: row;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: 4px;
   width: 100%;
   max-width: 340px;
   min-width: 0;
@@ -2253,6 +2253,22 @@
 
 .db-work-desc-text--empty {
   color: #94a3b8;
+}
+
+.db-work-desc-seen-slot {
+  flex-shrink: 0;
+  width: 14px;
+  height: 24px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 2px;
+  pointer-events: none;
+}
+
+.db-work-desc-seen-icon {
+  color: #0284c7;
+  display: block;
 }
 
 .db-work-desc-eye-btn {

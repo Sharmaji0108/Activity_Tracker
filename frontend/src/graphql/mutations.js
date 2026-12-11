@@ -152,6 +152,8 @@ export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
       id
       description
       workDate
+      adminSeen
+      adminSeenAt
       createdAt
       user {
         id
@@ -165,6 +167,16 @@ export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
         id
         name
       }
+    }
+  }
+`;
+
+export const MARK_DAILY_WORK_AS_SEEN_MUTATION = gql`
+  mutation MarkDailyWorkAsSeen($id: ID!) {
+    markDailyWorkAsSeen(id: $id) {
+      id
+      adminSeen
+      adminSeenAt
     }
   }
 `;

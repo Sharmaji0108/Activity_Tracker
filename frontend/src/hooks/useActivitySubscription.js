@@ -12,6 +12,7 @@ const QUERY_NAMES_BY_EVENT = {
   TASK_CREATED: ["Tasks"],
   TASK_STATUS_UPDATED: ["Tasks"],
   DAILY_WORK_CREATED: ["DailyWorkEntries"],
+  DAILY_WORK_SEEN: ["DailyWorkEntries"],
 };
 
 export function useActivitySubscription() {
@@ -54,7 +55,9 @@ export function useActivitySubscription() {
             return;
           }
 
-          setLastEvent(event);
+          if (!(event.type === "DAILY_WORK_SEEN" && role === "ADMIN")) {
+            setLastEvent(event);
+          }
 
           const targetQueries = QUERY_NAMES_BY_EVENT[event.type];
           if (targetQueries?.length) {

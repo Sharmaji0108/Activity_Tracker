@@ -46,6 +46,14 @@ const dailyWorkEntrySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
+    adminSeen: {
+      type: Boolean,
+      default: false,
+    },
+    adminSeenAt: {
+      type: Date,
+      default: null,
+    },
   },
   {
     timestamps: true,
