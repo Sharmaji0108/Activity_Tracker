@@ -301,7 +301,7 @@ const searchAuthorizedTasks = async (rawSearch, auth) => {
     titleNormalized: prefixRegex,
   })
     .select("_id title status deadline titleNormalized updatedAt")
-    .sort({ titleNormalized: 1, updatedAt: -1 })
+    .sort({ titleNormalized: 1 })
     .limit(MAX_SEARCH_LIMIT)
     .lean();
 
@@ -316,13 +316,10 @@ const searchAuthorizedTasks = async (rawSearch, auth) => {
   const partialMatches = await Task.find({
     ...accessFilter,
     ...(excludeIds.length > 0 ? { _id: { $nin: excludeIds } } : {}),
-    $or: [
-      { titleNormalized: substringRegex },
-      { title: new RegExp(escapeRegex(trimmed), "i") },
-    ],
+    titleNormalized: substringRegex,
   })
     .select("_id title status deadline titleNormalized updatedAt")
-    .sort({ titleNormalized: 1, updatedAt: -1 })
+    .sort({ titleNormalized: 1 })
     .limit(remaining)
     .lean();
 
