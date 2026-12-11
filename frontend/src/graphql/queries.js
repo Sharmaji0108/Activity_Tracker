@@ -269,6 +269,18 @@ export const GET_TASKS_BY_NOTE_QUERY = gql`
   }
 `;
 
+export const GET_ENTITIES_BY_NOTE_QUERY = gql`
+  query GetEntitiesByNote($noteId: ID!) {
+    getEntitiesByNote(noteId: $noteId) {
+      id
+      entityType
+      title
+      status
+      date
+    }
+  }
+`;
+
 export const SEARCH_NOTES_QUERY = gql`
   query SearchNotes($search: String) {
     searchNotes(search: $search) {

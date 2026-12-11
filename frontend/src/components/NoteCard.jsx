@@ -93,44 +93,6 @@ export default function NoteCard({
         </div>
       )}
 
-      {(() => {
-        const linkedItems =
-          Array.isArray(note.linkedEntities) && note.linkedEntities.length > 0
-            ? note.linkedEntities
-            : Array.isArray(note.linkedTasks)
-            ? note.linkedTasks.map((task) => ({
-                ...task,
-                entityType: "TASK",
-              }))
-            : [];
-
-        if (!linkedItems.length) {
-          return null;
-        }
-
-        return (
-          <div className="note-card-linked-tasks" aria-label="Linked tasks and daily work">
-            {linkedItems.map((item) => {
-              const isWork = item.entityType === "DAILY_WORK";
-              const prefix = isWork ? "DAILY WORK" : "TASK";
-              return (
-                <span
-                  key={`${item.entityType}:${item.id}`}
-                  className={`note-card-task-pill ${
-                    isWork ? "note-card-work-pill" : ""
-                  }`}
-                  title={`${prefix}: ${item.title}${
-                    item.status ? ` (${item.status})` : ""
-                  }`}
-                >
-                  {prefix}: {item.title}
-                </span>
-              );
-            })}
-          </div>
-        );
-      })()}
-
       <div
         className="note-card-actions"
         onClick={(e) => e.stopPropagation()}

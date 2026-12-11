@@ -616,6 +616,11 @@ const resolvers = {
       return getLinkedTasksByNote(noteId, auth);
     },
 
+    getEntitiesByNote: async (_, { noteId }, context) => {
+      const auth = await requireAuth(context);
+      return getLinkedEntitiesByNote(noteId, auth);
+    },
+
     searchNotes: async (_, { search } = {}, context) => {
       const auth = await requireAuth(context);
       const filter = buildOwnedNotesQuery({

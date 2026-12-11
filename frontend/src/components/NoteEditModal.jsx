@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useApolloClient } from "@apollo/client";
-import { GET_TASKS_BY_NOTE_QUERY } from "../graphql/queries";
+import { GET_ENTITIES_BY_NOTE_QUERY } from "../graphql/queries";
 import TaskLinkerField from "./TaskLinkerField";
 import {
   formatNoteTimestamp,
@@ -58,24 +58,20 @@ export default function NoteEditModal({
     setCustomLabel("");
     setValidationError("");
 
-    if (note.id && !Array.isArray(note.linkedEntities)) {
+    if (note.id) {
       client
         .query({
-          query: GET_TASKS_BY_NOTE_QUERY,
+          query: GET_ENTITIES_BY_NOTE_QUERY,
           variables: { noteId: note.id },
           fetchPolicy: "network-only",
         })
         .then(({ data }) => {
-          if (!cancelled && !itemsTouchedRef.current && Array.isArray(data?.getTasksByNote)) {
-            setLinkedItems(
-              data.getTasksByNote.map((task) => ({
-                id: task.id,
-                entityType: "TASK",
-                title: task.title,
-                status: task.status || null,
-                date: null,
-              }))
-            );
+          if (
+            !cancelled &&
+            !itemsTouchedRef.current &&
+            Array.isArray(data?.getEntitiesByNote)
+          ) {
+            setLinkedItems(data.getEntitiesByNote);
           }
         })
         .catch(() => {

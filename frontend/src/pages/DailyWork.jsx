@@ -1,5 +1,6 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useApolloClient, useMutation, useQuery } from "@apollo/client";
+import { useSearchParams } from "react-router-dom";
 import { Download, NotebookPen, Trash2 } from "lucide-react";
 import ConfirmDeleteDailyWorkModal from "../components/ConfirmDeleteDailyWorkModal";
 import CreateDailyWorkEntryModal from "../components/CreateDailyWorkEntryModal";
@@ -70,6 +71,10 @@ function isMissingReportFieldError(error) {
 
 export default function DailyWork() {
   const apolloClient = useApolloClient();
+  const [searchParams] = useSearchParams();
+  const highlightedEntryId = searchParams.get("entryId") || "";
+  const paramWorkDate = searchParams.get("workDate");
+  const highlightedRowRef = useRef(null);
   const { role, user } = useAuth();
   const isAdmin = role === "ADMIN";
 
@@ -77,7 +82,11 @@ export default function DailyWork() {
   const [employeeFilter, setEmployeeFilter] = useState("");
   const [taskFilter, setTaskFilter] = useState("");
   const [workDateFilter, setWorkDateFilter] = useState(() =>
-    isAdmin ? getLocalTodayKey() : ""
+    paramWorkDate !== null
+      ? paramWorkDate
+      : isAdmin
+      ? getLocalTodayKey()
+      : ""
   );
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [pendingDeleteEntry, setPendingDeleteEntry] = useState(null);
@@ -85,6 +94,12 @@ export default function DailyWork() {
   const [notesTarget, setNotesTarget] = useState(null);
   const [exportingReport, setExportingReport] = useState(false);
   const [feedback, setFeedback] = useState({ type: "", message: "" });
+
+  useEffect(() => {
+    if (paramWorkDate !== null) {
+      setWorkDateFilter(paramWorkDate);
+    }
+  }, [paramWorkDate]);
 
   const queryVariables = useMemo(() => {
     const vars = {};
@@ -162,6 +177,15 @@ export default function DailyWork() {
       return descriptionMatch || employeeMatch;
     });
   }, [data, searchTerm, isAdmin]);
+
+  useEffect(() => {
+    if (highlightedEntryId && highlightedRowRef.current) {
+      highlightedRowRef.current.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [highlightedEntryId, visibleEntries]);
 
   const hasActiveFilters = Boolean(
     searchTerm.trim() || employeeFilter || taskFilter || workDateFilter
@@ -535,9 +559,15 @@ export default function DailyWork() {
                 {visibleEntries.map((entry) => {
                   const canDeleteEntry =
                     isAdmin || entry.user?.id === user?.id;
+                  const isHighlighted =
+                    Boolean(highlightedEntryId) && entry.id === highlightedEntryId;
 
                   return (
-                    <tr key={entry.id}>
+                    <tr
+                      key={entry.id}
+                      ref={isHighlighted ? highlightedRowRef : null}
+                      className={isHighlighted ? "db-row-highlighted" : undefined}
+                    >
                       {isAdmin && (
                         <td data-label="Employee">
                           <div className="db-table-user">

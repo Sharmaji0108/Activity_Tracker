@@ -202,6 +202,7 @@ const typeDefs = gql`
     getNotesByTask(taskId: ID!): [Note!]!
     getNotesByEntity(entityType: LinkedEntityType!, entityId: ID!): [Note!]!
     getTasksByNote(noteId: ID!): [TaskSummary!]!
+    getEntitiesByNote(noteId: ID!): [LinkedWorkItem!]!
     searchNotes(search: String): [Note!]!
     dailyWorkEntries(
       userId: ID
