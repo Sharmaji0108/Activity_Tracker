@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "@apollo/client";
 import { useAuth } from "../context/AuthContext";
 import { CREATE_DAILY_WORK_ENTRY_MUTATION } from "../graphql/mutations";
-import { TASKS_QUERY, USERS_QUERY } from "../graphql/queries";
+import { USERS_QUERY } from "../graphql/queries";
 
 function getTodayDateString() {
   const now = new Date();
@@ -46,11 +46,10 @@ export default function CreateDailyWorkEntryModal({
   onClose,
   onSuccess,
 }) {
-  const { role, user } = useAuth();
+  const { role } = useAuth();
   const isAdmin = role === "ADMIN";
 
   const [selectedUserId, setSelectedUserId] = useState("");
-  const [taskId, setTaskId] = useState("");
   const [description, setDescription] = useState("");
   const [workDate, setWorkDate] = useState(getTodayDateString);
   const [fieldErrors, setFieldErrors] = useState({});
@@ -70,25 +69,6 @@ export default function CreateDailyWorkEntryModal({
     return list.filter((u) => u.role === "END_USER" && u.status === "ACTIVE");
   }, [usersData]);
 
-  const {
-    data: tasksData,
-    loading: tasksLoading,
-    error: tasksError,
-  } = useQuery(TASKS_QUERY, {
-    variables: isAdmin ? { assignedTo: selectedUserId } : {},
-    skip: !isOpen || (isAdmin && !selectedUserId),
-    fetchPolicy: "cache-and-network",
-  });
-
-  const availableTasks = useMemo(() => {
-    const list = tasksData?.tasks || [];
-    const targetEmployeeId = isAdmin ? selectedUserId : user?.id;
-    if (!targetEmployeeId) {
-      return [];
-    }
-    return list.filter((t) => t.assignedTo?.id === targetEmployeeId);
-  }, [tasksData, isAdmin, selectedUserId, user]);
-
   const [createDailyWorkEntry, { loading }] = useMutation(
     CREATE_DAILY_WORK_ENTRY_MUTATION,
     {
@@ -99,7 +79,6 @@ export default function CreateDailyWorkEntryModal({
 
   const resetForm = () => {
     setSelectedUserId("");
-    setTaskId("");
     setDescription("");
     setWorkDate(getTodayDateString());
     setFieldErrors({});
@@ -148,15 +127,6 @@ export default function CreateDailyWorkEntryModal({
       }
     }
 
-    if (taskId) {
-      const targetEmployeeId = isAdmin ? selectedUserId : user?.id;
-      const matchingTask = availableTasks.find((t) => t.id === taskId);
-      if (!matchingTask || matchingTask.assignedTo?.id !== targetEmployeeId) {
-        errors.taskId =
-          "Selected task must be assigned to the selected employee.";
-      }
-    }
-
     setFieldErrors(errors);
     return Object.keys(errors).length === 0;
   };
@@ -176,10 +146,6 @@ export default function CreateDailyWorkEntryModal({
 
     if (isAdmin) {
       input.userId = selectedUserId;
-    }
-
-    if (taskId) {
-      input.taskId = taskId;
     }
 
     try {
@@ -252,12 +218,10 @@ export default function CreateDailyWorkEntryModal({
                   value={selectedUserId}
                   onChange={(e) => {
                     setSelectedUserId(e.target.value);
-                    setTaskId("");
-                    if (fieldErrors.userId || fieldErrors.taskId) {
+                    if (fieldErrors.userId) {
                       setFieldErrors((prev) => ({
                         ...prev,
                         userId: "",
-                        taskId: "",
                       }));
                     }
                   }}
@@ -316,7 +280,7 @@ export default function CreateDailyWorkEntryModal({
               )}
             </div>
 
-            <div className="form-group">
+            <div className="form-group" style={{ marginBottom: 0 }}>
               <label htmlFor="entry-work-date" className="form-label">
                 Work Date
               </label>
@@ -338,50 +302,6 @@ export default function CreateDailyWorkEntryModal({
               />
               {fieldErrors.workDate && (
                 <p className="field-error">{fieldErrors.workDate}</p>
-              )}
-            </div>
-
-            <div className="form-group" style={{ marginBottom: 0 }}>
-              <label htmlFor="entry-task" className="form-label">
-                Related Task (Optional)
-              </label>
-              <select
-                id="entry-task"
-                name="taskId"
-                value={taskId}
-                onChange={(e) => {
-                  setTaskId(e.target.value);
-                  if (fieldErrors.taskId) {
-                    setFieldErrors((prev) => ({ ...prev, taskId: "" }));
-                  }
-                }}
-                className={`form-input ${
-                  fieldErrors.taskId ? "form-input--error" : ""
-                }`}
-                disabled={
-                  loading || tasksLoading || (isAdmin && !selectedUserId)
-                }
-              >
-                <option value="">
-                  {isAdmin && !selectedUserId
-                    ? "Select an employee first"
-                    : tasksLoading
-                    ? "Loading tasks..."
-                    : "None (General Work)"}
-                </option>
-                {availableTasks.map((task) => (
-                  <option key={task.id} value={task.id}>
-                    {task.title}
-                  </option>
-                ))}
-              </select>
-              {tasksError && (
-                <p className="field-error">
-                  Unable to load tasks list. You can still submit general work.
-                </p>
-              )}
-              {fieldErrors.taskId && (
-                <p className="field-error">{fieldErrors.taskId}</p>
               )}
             </div>
           </div>

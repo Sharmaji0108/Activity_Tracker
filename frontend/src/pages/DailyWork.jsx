@@ -15,7 +15,6 @@ import {
 import {
   DAILY_WORK_ENTRIES_QUERY,
   DAILY_WORK_REPORT_QUERY,
-  TASKS_QUERY,
   USERS_QUERY,
 } from "../graphql/queries";
 import { getLocalTodayKey } from "../utils/dashboardHelpers";
@@ -84,7 +83,6 @@ export default function DailyWork() {
 
   const [searchTerm, setSearchTerm] = useState("");
   const [employeeFilter, setEmployeeFilter] = useState("");
-  const [taskFilter, setTaskFilter] = useState("");
   const [workDateFilter, setWorkDateFilter] = useState(() =>
     paramWorkDate !== null
       ? paramWorkDate
@@ -110,14 +108,11 @@ export default function DailyWork() {
     if (isAdmin && employeeFilter) {
       vars.userId = employeeFilter;
     }
-    if (isAdmin && taskFilter) {
-      vars.taskId = taskFilter;
-    }
     if (workDateFilter) {
       vars.workDate = new Date(`${workDateFilter}T00:00:00.000Z`).toISOString();
     }
     return vars;
-  }, [isAdmin, employeeFilter, taskFilter, workDateFilter]);
+  }, [isAdmin, employeeFilter, workDateFilter]);
 
   const { data, loading, error, refetch } = useQuery(DAILY_WORK_ENTRIES_QUERY, {
     variables: queryVariables,
@@ -170,18 +165,10 @@ export default function DailyWork() {
     fetchPolicy: "cache-and-network",
   });
 
-  const { data: tasksData } = useQuery(TASKS_QUERY, {
-    variables: employeeFilter ? { assignedTo: employeeFilter } : {},
-    skip: !isAdmin,
-    fetchPolicy: "cache-and-network",
-  });
-
   const employees = useMemo(() => {
     const allUsers = usersData?.users || [];
     return allUsers.filter((u) => u.role === "END_USER");
   }, [usersData]);
-
-  const tasks = useMemo(() => tasksData?.tasks || [], [tasksData]);
 
   const visibleEntries = useMemo(() => {
     const entries = data?.dailyWorkEntries || [];
@@ -212,13 +199,12 @@ export default function DailyWork() {
   }, [highlightedEntryId, visibleEntries]);
 
   const hasActiveFilters = Boolean(
-    searchTerm.trim() || employeeFilter || taskFilter || workDateFilter
+    searchTerm.trim() || employeeFilter || workDateFilter
   );
 
   const handleClearFilters = () => {
     setSearchTerm("");
     setEmployeeFilter("");
-    setTaskFilter("");
     setWorkDateFilter("");
   };
 
@@ -256,9 +242,6 @@ export default function DailyWork() {
       };
       if (employeeFilter) {
         reportVariables.userId = employeeFilter;
-      }
-      if (taskFilter) {
-        reportVariables.taskId = taskFilter;
       }
 
       let entries = [];
@@ -468,38 +451,21 @@ export default function DailyWork() {
 
           <div className="db-filter-group">
             {isAdmin && (
-              <>
-                <select
-                  className="db-select"
-                  value={employeeFilter}
-                  onChange={(e) => {
-                    setEmployeeFilter(e.target.value);
-                    setTaskFilter("");
-                  }}
-                  aria-label="Filter by employee"
-                >
-                  <option value="">All Employees</option>
-                  {employees.map((employee) => (
-                    <option key={employee.id} value={employee.id}>
-                      {employee.name}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  className="db-select"
-                  value={taskFilter}
-                  onChange={(e) => setTaskFilter(e.target.value)}
-                  aria-label="Filter by task"
-                >
-                  <option value="">All Tasks</option>
-                  {tasks.map((task) => (
-                    <option key={task.id} value={task.id}>
-                      {task.title}
-                    </option>
-                  ))}
-                </select>
-              </>
+              <select
+                className="db-select"
+                value={employeeFilter}
+                onChange={(e) => {
+                  setEmployeeFilter(e.target.value);
+                }}
+                aria-label="Filter by employee"
+              >
+                <option value="">All Employees</option>
+                {employees.map((employee) => (
+                  <option key={employee.id} value={employee.id}>
+                    {employee.name}
+                  </option>
+                ))}
+              </select>
             )}
 
             <input
@@ -572,7 +538,6 @@ export default function DailyWork() {
                 <tr>
                   {isAdmin && <th>Employee</th>}
                   <th>Work Description</th>
-                  <th>Related Task</th>
                   <th>Work Date</th>
                   {isAdmin && <th>Submitted By</th>}
                   <th>Created At</th>
@@ -612,14 +577,6 @@ export default function DailyWork() {
                             isAdmin ? () => handleAdminViewEntry(entry) : undefined
                           }
                         />
-                      </td>
-
-                      <td data-label="Related Task">
-                        {entry.task?.title ? (
-                          <span className="db-role-pill">{entry.task.title}</span>
-                        ) : (
-                          <span className="db-table-muted">General Work</span>
-                        )}
                       </td>
 
                       <td data-label="Work Date" className="db-table-muted">
@@ -666,7 +623,7 @@ export default function DailyWork() {
                                 entityType: "DAILY_WORK",
                                 id: entry.id,
                                 title: entry.description,
-                                status: entry.task?.status || null,
+                                status: null,
                                 date: entry.workDate || null,
                               })
                             }

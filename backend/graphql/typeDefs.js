@@ -88,7 +88,6 @@ const typeDefs = gql`
   type DailyWorkEntry {
     id: ID!
     user: User!
-    task: Task
     description: String!
     workDate: DateTime!
     createdBy: User!
@@ -141,6 +140,12 @@ const typeDefs = gql`
     dailyWorkEntry: DailyWorkEntry
   }
 
+  type AdminDailySummary {
+    date: String!
+    todayTasksSubmitted: Int!
+    todayDailyWorkSubmitted: Int!
+  }
+
   # ==========================================
   # Input Types
   # ==========================================
@@ -160,7 +165,6 @@ const typeDefs = gql`
 
   input CreateDailyWorkEntryInput {
     userId: ID
-    taskId: ID
     description: String!
     workDate: DateTime!
 }
@@ -209,14 +213,13 @@ const typeDefs = gql`
     searchNotes(search: String): [Note!]!
     dailyWorkEntries(
       userId: ID
-      taskId: ID
       workDate: DateTime
     ): [DailyWorkEntry!]!
     dailyWorkReport(
       workDate: DateTime!
       userId: ID
-      taskId: ID
     ): [DailyWorkEntry!]!
+    adminDailySummary(date: String, timeZone: String): AdminDailySummary!
     notes(search: String, label: String): [Note!]!
     archivedNotes(search: String, label: String): [Note!]!
   }

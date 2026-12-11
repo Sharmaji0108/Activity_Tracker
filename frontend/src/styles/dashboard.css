@@ -436,6 +436,28 @@
   line-height: 1.4;
 }
 
+.db-stats-grid--compact {
+  margin-bottom: 20px;
+}
+
+.db-stats-grid--compact .db-stat-card {
+  padding: 14px 16px;
+  gap: 6px;
+}
+
+.db-stats-grid--compact .db-stat-icon {
+  width: 30px;
+  height: 30px;
+}
+
+.db-stats-grid--compact .db-stat-value {
+  font-size: 24px;
+}
+
+.db-stats-grid--compact .db-stat-skeleton {
+  height: 26px;
+}
+
 /* Section Card & Empty State */
 .db-section-card {
   background-color: #ffffff;
@@ -1157,6 +1179,10 @@
 
 .db-section-gap {
   margin-bottom: 24px;
+}
+
+.db-section-card:last-child.db-section-gap {
+  margin-bottom: 0;
 }
 
 .db-stat-skeleton {

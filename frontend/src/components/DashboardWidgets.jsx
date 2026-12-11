@@ -16,18 +16,37 @@ export function SummaryStatCard({ title, value, description, loading, hasError, 
         <div className="db-stat-value">{hasError ? "—" : value}</div>
       )}
 
-      <p className="db-stat-desc">{description}</p>
+      {description ? <p className="db-stat-desc">{description}</p> : null}
     </article>
   );
 }
 
 export function DailyWorkSummarySection({
-  totalLabel,
+  firstCard,
+  secondCard,
+  totalLabel = "Total Daily Work Entries",
   totalValue,
   todayValue,
-  loading,
-  hasError,
+  loading = false,
+  hasError = false,
 }) {
+  const cards = [
+    firstCard || {
+      label: totalLabel,
+      sub: "All recorded daily work entries",
+      value: totalValue,
+      loading,
+      hasError,
+    },
+    secondCard || {
+      label: "Entries Submitted Today",
+      sub: "Entries with work date set to today",
+      value: todayValue,
+      loading,
+      hasError,
+    },
+  ];
+
   return (
     <section className="db-section-card db-section-gap" aria-label="Daily Work Summary">
       <div className="db-section-header">
@@ -36,29 +55,22 @@ export function DailyWorkSummarySection({
       </div>
 
       <div className="db-daily-summary-grid">
-        <div className="db-summary-tile">
-          <span className="db-summary-tile-label">{totalLabel}</span>
-          {loading ? (
-            <div className="db-stat-skeleton" aria-label="Loading total work entries" />
-          ) : (
-            <strong className="db-summary-tile-value">
-              {hasError ? "—" : totalValue}
-            </strong>
-          )}
-          <p className="db-summary-tile-sub">All recorded daily work entries</p>
-        </div>
-
-        <div className="db-summary-tile">
-          <span className="db-summary-tile-label">Entries Submitted Today</span>
-          {loading ? (
-            <div className="db-stat-skeleton" aria-label="Loading today's work entries" />
-          ) : (
-            <strong className="db-summary-tile-value">
-              {hasError ? "—" : todayValue}
-            </strong>
-          )}
-          <p className="db-summary-tile-sub">Entries with work date set to today</p>
-        </div>
+        {cards.map((card) => (
+          <div key={card.label} className="db-summary-tile">
+            <span className="db-summary-tile-label">{card.label}</span>
+            {card.loading ? (
+              <div
+                className="db-stat-skeleton"
+                aria-label={`Loading ${card.label}`}
+              />
+            ) : (
+              <strong className="db-summary-tile-value">
+                {card.hasError ? "—" : card.value}
+              </strong>
+            )}
+            <p className="db-summary-tile-sub">{card.sub}</p>
+          </div>
+        ))}
       </div>
     </section>
   );

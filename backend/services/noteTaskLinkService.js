@@ -342,8 +342,7 @@ const searchAuthorizedDailyWork = async (rawSearch, auth, limit = MAX_SEARCH_LIM
     ...buildDailyWorkAccessFilter(auth),
     description: regex,
   })
-    .select("_id description workDate taskId createdAt")
-    .populate({ path: "taskId", select: "status" })
+    .select("_id description workDate createdAt")
     .sort({ workDate: -1, createdAt: -1 })
     .limit(limit)
     .lean();
@@ -361,10 +360,7 @@ const mapDailyWorkToLinkedItem = (entry) => ({
   id: entry._id.toString(),
   entityType: "DAILY_WORK",
   title: entry.description,
-  status:
-    entry.taskId && typeof entry.taskId === "object" && entry.taskId.status
-      ? entry.taskId.status
-      : null,
+  status: null,
   date: entry.workDate || null,
 });
 
@@ -684,8 +680,7 @@ const hydrateLinkedMaps = async (noteIds, auth) => {
           _id: { $in: uniqueWorkIds },
           ...buildDailyWorkAccessFilter(auth),
         })
-          .select("_id description workDate taskId")
-          .populate({ path: "taskId", select: "status" })
+          .select("_id description workDate")
           .lean()
       : [],
   ]);

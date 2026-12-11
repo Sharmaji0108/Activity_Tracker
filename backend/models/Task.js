@@ -105,6 +105,7 @@ taskSchema.index({ assignedTo: 1, titleNormalized: 1 });
 taskSchema.index({ titleNormalized: 1 });
 taskSchema.index({ createdBy: 1 });
 taskSchema.index({ status: 1 });
+taskSchema.index({ createdAt: 1 });
 
 const Task = mongoose.model("Task", taskSchema);
 

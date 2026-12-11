@@ -159,10 +159,6 @@ export const CREATE_DAILY_WORK_ENTRY_MUTATION = gql`
         id
         name
       }
-      task {
-        id
-        title
-      }
       createdBy {
         id
         name

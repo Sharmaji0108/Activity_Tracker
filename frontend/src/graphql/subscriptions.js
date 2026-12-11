@@ -33,10 +33,6 @@ export const ACTIVITY_UPDATED_SUBSCRIPTION = `
           id
           name
         }
-        task {
-          id
-          title
-        }
       }
     }
   }

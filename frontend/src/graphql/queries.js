@@ -70,8 +70,8 @@ export const TASKS_QUERY = gql`
 `;
 
 export const DAILY_WORK_ENTRIES_QUERY = gql`
-  query DailyWorkEntries($userId: ID, $taskId: ID, $workDate: DateTime) {
-    dailyWorkEntries(userId: $userId, taskId: $taskId, workDate: $workDate) {
+  query DailyWorkEntries($userId: ID, $workDate: DateTime) {
+    dailyWorkEntries(userId: $userId, workDate: $workDate) {
       id
       description
       workDate
@@ -84,10 +84,6 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
         name
         email
         avatarId
-      }
-      task {
-        id
-        title
       }
       createdBy {
         id
@@ -99,8 +95,8 @@ export const DAILY_WORK_ENTRIES_QUERY = gql`
 `;
 
 export const DAILY_WORK_REPORT_QUERY = gql`
-  query DailyWorkReport($workDate: DateTime!, $userId: ID, $taskId: ID) {
-    dailyWorkReport(workDate: $workDate, userId: $userId, taskId: $taskId) {
+  query DailyWorkReport($workDate: DateTime!, $userId: ID) {
+    dailyWorkReport(workDate: $workDate, userId: $userId) {
       id
       description
       workDate
@@ -114,15 +110,21 @@ export const DAILY_WORK_REPORT_QUERY = gql`
         email
         avatarId
       }
-      task {
-        id
-        title
-      }
       createdBy {
         id
         name
         avatarId
       }
+    }
+  }
+`;
+
+export const ADMIN_DAILY_SUMMARY_QUERY = gql`
+  query AdminDailySummary($date: String, $timeZone: String) {
+    adminDailySummary(date: $date, timeZone: $timeZone) {
+      date
+      todayTasksSubmitted
+      todayDailyWorkSubmitted
     }
   }
 `;

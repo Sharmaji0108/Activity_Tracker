@@ -45,7 +45,6 @@ export async function buildDailyWorkWorkbookBuffer(entries) {
     { header: "Employee Name", key: "employeeName", width: 24 },
     { header: "Employee Email", key: "employeeEmail", width: 28 },
     { header: "Work Description", key: "workDescription", width: 54 },
-    { header: "Related Task", key: "relatedTask", width: 28 },
     { header: "Work Date", key: "workDate", width: 15 },
     { header: "Submitted By", key: "submittedBy", width: 22 },
     { header: "Created At", key: "createdAt", width: 24 },
@@ -69,7 +68,7 @@ export async function buildDailyWorkWorkbookBuffer(entries) {
 
   worksheet.autoFilter = {
     from: "A1",
-    to: "I1",
+    to: "H1",
   };
 
   for (const entry of entries) {
@@ -78,7 +77,6 @@ export async function buildDailyWorkWorkbookBuffer(entries) {
       employeeName: entry.user?.name || "—",
       employeeEmail: entry.user?.email || "—",
       workDescription: entry.description || "",
-      relatedTask: entry.task?.title || "General Work",
       workDate: formatUtcDateOnly(entry.workDate),
       submittedBy: entry.createdBy?.name || "—",
       createdAt: formatSubmissionDateTime(entry.createdAt),

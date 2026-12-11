@@ -227,6 +227,113 @@ function buildUtcDayRange(dateValue) {
   return { $gte: startOfDay, $lte: endOfDay };
 }
 
+function isValidTimeZone(tz) {
+  if (!tz || typeof tz !== "string") {
+    return false;
+  }
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz.trim() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function resolveEffectiveTimeZone(requestedTimeZone) {
+  if (isValidTimeZone(process.env.APP_TIMEZONE)) {
+    return process.env.APP_TIMEZONE.trim();
+  }
+  if (isValidTimeZone(requestedTimeZone)) {
+    return requestedTimeZone.trim();
+  }
+  if (isValidTimeZone(process.env.TZ)) {
+    return process.env.TZ.trim();
+  }
+  return "UTC";
+}
+
+function getDateKeyInTimeZone(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const map = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      map[part.type] = part.value;
+    }
+  }
+  return `${map.year}-${map.month}-${map.day}`;
+}
+
+function parseDateKeyOrThrow(rawDateKey) {
+  const trimmed = typeof rawDateKey === "string" ? rawDateKey.trim() : "";
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(trimmed);
+  if (!match) {
+    throw createGraphQLError("Date must be in YYYY-MM-DD format.", "BAD_USER_INPUT");
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const check = new Date(Date.UTC(year, month - 1, day));
+  if (
+    check.getUTCFullYear() !== year ||
+    check.getUTCMonth() !== month - 1 ||
+    check.getUTCDate() !== day
+  ) {
+    throw createGraphQLError("Invalid calendar date.", "BAD_USER_INPUT");
+  }
+  return { year, month, day, dateKey: trimmed };
+}
+
+function getTimeZoneOffsetMs(date, timeZone) {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    hour12: false,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  }).formatToParts(date);
+  const map = {};
+  for (const part of parts) {
+    if (part.type !== "literal") {
+      map[part.type] = part.value;
+    }
+  }
+  const hour = map.hour === "24" ? "00" : map.hour;
+  const zonedAsUtc = Date.UTC(
+    Number(map.year),
+    Number(map.month) - 1,
+    Number(map.day),
+    Number(hour),
+    Number(map.minute),
+    Number(map.second),
+    date.getUTCMilliseconds()
+  );
+  return zonedAsUtc - date.getTime();
+}
+
+function toZonedUtcInstant(year, month, day, hour, minute, second, ms, timeZone) {
+  const guessUtc = Date.UTC(year, month - 1, day, hour, minute, second, ms);
+  const offset1 = getTimeZoneOffsetMs(new Date(guessUtc), timeZone);
+  const pass1 = guessUtc - offset1;
+  const offset2 = getTimeZoneOffsetMs(new Date(pass1), timeZone);
+  return new Date(guessUtc - offset2);
+}
+
+function buildZonedDayRange(dateKey, timeZone) {
+  const { year, month, day } = parseDateKeyOrThrow(dateKey);
+  return {
+    $gte: toZonedUtcInstant(year, month, day, 0, 0, 0, 0, timeZone),
+    $lte: toZonedUtcInstant(year, month, day, 23, 59, 59, 999, timeZone),
+  };
+}
+
 function isPopulatedDocument(value, expectedField) {
   return Boolean(
     value &&
@@ -495,7 +602,7 @@ const resolvers = {
 
     dailyWorkEntries: async (
       _,
-      { userId, taskId, workDate } = {},
+      { userId, workDate } = {},
       context
     ) => {
       const auth = await requireAuth(context);
@@ -511,23 +618,43 @@ const resolvers = {
         filter.userId = auth.userId;
       }
 
-      if (taskId !== undefined && taskId !== null) {
-        assertValidObjectId(taskId, "taskId");
-        filter.taskId = taskId;
-      }
-
       if (workDate !== undefined && workDate !== null) {
         filter.workDate = buildUtcDayRange(workDate);
       }
 
       return DailyWorkEntry.find(filter)
         .populate("userId")
-        .populate("taskId")
         .populate("createdBy")
         .sort({ workDate: -1, createdAt: -1 });
     },
 
-    dailyWorkReport: async (_, { workDate, userId, taskId }, context) => {
+    adminDailySummary: async (_, { date, timeZone } = {}, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+
+      const effectiveTimeZone = resolveEffectiveTimeZone(timeZone);
+      const targetDateKey =
+        date !== undefined && date !== null && String(date).trim()
+          ? parseDateKeyOrThrow(date).dateKey
+          : getDateKeyInTimeZone(new Date(), effectiveTimeZone);
+
+      const [todayTasksSubmitted, todayDailyWorkSubmitted] = await Promise.all([
+        Task.countDocuments({
+          createdAt: buildZonedDayRange(targetDateKey, effectiveTimeZone),
+        }),
+        DailyWorkEntry.countDocuments({
+          workDate: buildUtcDayRange(`${targetDateKey}T00:00:00.000Z`),
+        }),
+      ]);
+
+      return {
+        date: targetDateKey,
+        todayTasksSubmitted,
+        todayDailyWorkSubmitted,
+      };
+    },
+
+    dailyWorkReport: async (_, { workDate, userId }, context) => {
       const auth = await requireAuth(context);
       requireAdmin(auth);
 
@@ -544,16 +671,36 @@ const resolvers = {
         filter.userId = userId;
       }
 
-      if (taskId !== undefined && taskId !== null) {
-        assertValidObjectId(taskId, "taskId");
-        filter.taskId = taskId;
-      }
-
       return DailyWorkEntry.find(filter)
         .populate("userId")
-        .populate("taskId")
         .populate("createdBy")
         .sort({ workDate: -1, createdAt: -1 });
+    },
+
+    adminDailySummary: async (_, { date, timeZone } = {}, context) => {
+      const auth = await requireAuth(context);
+      requireAdmin(auth);
+
+      const effectiveTimeZone = resolveEffectiveTimeZone(timeZone);
+      const targetDateKey =
+        date !== undefined && date !== null && String(date).trim()
+          ? parseDateKeyOrThrow(date).dateKey
+          : getDateKeyInTimeZone(new Date(), effectiveTimeZone);
+
+      const [todayTasksSubmitted, todayDailyWorkSubmitted] = await Promise.all([
+        Task.countDocuments({
+          createdAt: buildZonedDayRange(targetDateKey, effectiveTimeZone),
+        }),
+        DailyWorkEntry.countDocuments({
+          workDate: buildUtcDayRange(`${targetDateKey}T00:00:00.000Z`),
+        }),
+      ]);
+
+      return {
+        date: targetDateKey,
+        todayTasksSubmitted,
+        todayDailyWorkSubmitted,
+      };
     },
 
     notes: async (_, { search, label } = {}, context) => {
@@ -1038,12 +1185,6 @@ const resolvers = {
       await runWithOptionalTransaction(async (session) => {
         const sessionOptions = session ? { session } : {};
 
-        await DailyWorkEntry.updateMany(
-          { taskId: task._id },
-          { $set: { taskId: null } },
-          sessionOptions
-        );
-
         await removeLinksForTask(task._id, session);
 
         const deletedTask = await Task.findByIdAndDelete(
@@ -1115,31 +1256,8 @@ const resolvers = {
         targetUserId = auth.userId;
       }
 
-      let task = null;
-      if (input.taskId !== undefined && input.taskId !== null) {
-        assertValidObjectId(input.taskId, "taskId");
-        task = await Task.findById(input.taskId);
-        if (!task) {
-          throw createGraphQLError("Task not found.", "NOT_FOUND");
-        }
-
-        if (extractId(task.assignedTo) !== extractId(targetUserId)) {
-          if (auth.role === "ADMIN") {
-            throw createGraphQLError(
-              "The specified task is not assigned to the selected employee.",
-              "BAD_USER_INPUT"
-            );
-          }
-          throw createGraphQLError(
-            "You can only log daily work against tasks assigned to you.",
-            "FORBIDDEN"
-          );
-        }
-      }
-
       const entry = await DailyWorkEntry.create({
         userId: targetUserId,
-        taskId: task ? task._id : null,
         description,
         workDate,
         createdBy: auth.userId,
@@ -1147,7 +1265,6 @@ const resolvers = {
 
       const createdEntry = await DailyWorkEntry.findById(entry._id)
         .populate("userId")
-        .populate("taskId")
         .populate("createdBy");
 
       await publishActivityEvent({
@@ -1155,7 +1272,7 @@ const resolvers = {
         message: `${createdEntry.userId?.name || "Employee"} logged a daily work entry.`,
         targetUserId: extractId(createdEntry.userId),
         user: createdEntry.userId,
-        task: createdEntry.taskId || null,
+        task: null,
         dailyWorkEntry: createdEntry,
       });
 
@@ -1178,7 +1295,7 @@ const resolvers = {
       }
 
       if (existing.adminSeen) {
-        await existing.populate(["userId", "taskId", "createdBy"]);
+        await existing.populate(["userId", "createdBy"]);
         return existing;
       }
 
@@ -1193,10 +1310,9 @@ const resolvers = {
         { returnDocument: "after" }
       )
         .populate("userId")
-        .populate("taskId")
         .populate("createdBy");
 
-      const targetEntry = updatedEntry || (await existing.populate(["userId", "taskId", "createdBy"]));
+      const targetEntry = updatedEntry || (await existing.populate(["userId", "createdBy"]));
 
       if (updatedEntry) {
         await publishActivityEvent({
@@ -1204,7 +1320,7 @@ const resolvers = {
           message: "Your daily work entry was viewed by Admin.",
           targetUserId: targetEntry.userDeleted ? null : extractId(targetEntry.userId),
           user: targetEntry.userId || null,
-          task: targetEntry.taskId || null,
+          task: null,
           dailyWorkEntry: targetEntry,
         });
       }
@@ -1537,15 +1653,6 @@ const resolvers = {
         parent.userDeleted,
         parent.createdAt
       ),
-    task: async (parent) => {
-      if (!parent.taskId) {
-        return null;
-      }
-      if (isPopulatedDocument(parent.taskId, "title")) {
-        return parent.taskId;
-      }
-      return Task.findById(parent.taskId);
-    },
     createdBy: async (parent) =>
       resolveUserReference(
         parent.createdBy,

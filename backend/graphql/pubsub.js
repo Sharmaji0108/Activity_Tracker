@@ -80,7 +80,6 @@ function sanitizeDailyWorkForLog(entry) {
   if (!entry || typeof entry !== "object") {
     return null;
   }
-  const taskDoc = entry.taskId || entry.task || null;
   return {
     id: entry.id || entry._id?.toString() || null,
     description: entry.description || null,
@@ -88,15 +87,6 @@ function sanitizeDailyWorkForLog(entry) {
     createdAt: entry.createdAt ? new Date(entry.createdAt).toISOString() : null,
     updatedAt: entry.updatedAt ? new Date(entry.updatedAt).toISOString() : null,
     user: sanitizeUserForLog(entry.userId || entry.user),
-    task:
-      taskDoc && typeof taskDoc === "object"
-        ? {
-            id: taskDoc.id || taskDoc._id?.toString() || null,
-            title: taskDoc.title || null,
-            status: taskDoc.status || null,
-            priority: taskDoc.priority || null,
-          }
-        : null,
     createdBy: sanitizeUserForLog(entry.createdBy),
   };
 }
@@ -107,8 +97,6 @@ async function publishDailyWorkEntryCreated({ entry, targetUserId = null }) {
   const workDate = safePayload?.workDate || "N/A";
   const employeeName = safePayload?.user?.name || "N/A";
   const employeeEmail = safePayload?.user?.email || "N/A";
-  const taskTitle = safePayload?.task?.title || "General Work";
-  const taskStatus = safePayload?.task?.status || "N/A";
   const createdBy = safePayload?.createdBy?.name || "N/A";
 
   console.log(
@@ -122,8 +110,6 @@ async function publishDailyWorkEntryCreated({ entry, targetUserId = null }) {
       `Work Date: ${workDate}`,
       `Employee Name: ${employeeName}`,
       `Employee Email: ${employeeEmail}`,
-      `Task Title: ${taskTitle}`,
-      `Task Status: ${taskStatus}`,
       `Created By: ${createdBy}`,
       `Payload: ${JSON.stringify(safePayload, null, 2)}`,
       "========================================",

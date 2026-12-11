@@ -47,6 +47,22 @@ export function isWorkDateToday(workDateValue, now = new Date()) {
   return workDateKey === getLocalTodayKey(now);
 }
 
+export function isCreatedDateToday(createdAtValue, now = new Date()) {
+  if (!createdAtValue) {
+    return false;
+  }
+  const parsed = new Date(createdAtValue);
+  if (Number.isNaN(parsed.getTime())) {
+    return false;
+  }
+
+  const localKey = `${parsed.getFullYear()}-${String(
+    parsed.getMonth() + 1
+  ).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+
+  return localKey === getLocalTodayKey(now);
+}
+
 export function computeAdminStats(users = [], tasks = [], entries = [], now = new Date()) {
   const activeEmployees = users.filter(
     (u) => u.role === "END_USER" && u.status === "ACTIVE"
@@ -57,6 +73,7 @@ export function computeAdminStats(users = [], tasks = [], entries = [], now = ne
     totalTasks: tasks.length,
     pendingTasks: tasks.filter((t) => t.status === "PENDING").length,
     completedTasks: tasks.filter((t) => t.status === "COMPLETED").length,
+    todayTasksSubmitted: tasks.filter((t) => isCreatedDateToday(t.createdAt, now)).length,
     totalWorkEntries: entries.length,
     todayWorkEntries: entries.filter((e) => isWorkDateToday(e.workDate, now)).length,
   };
@@ -89,9 +106,7 @@ export function buildRecentActivity({ tasks = [], entries = [], limit = 8 }) {
   const entryItems = entries.map((entry) => ({
     id: `entry-${entry.id}`,
     kind: "DAILY_WORK",
-    title: entry.task?.title
-      ? `Daily Work · ${entry.task.title}`
-      : "Daily Work Entry",
+    title: "Daily Work Entry",
     description: entry.description,
     employeeName: entry.user?.name || "—",
     actorName: entry.createdBy?.name || "—",

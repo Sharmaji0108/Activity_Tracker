@@ -2,20 +2,19 @@ import { useMemo } from "react";
 import { useQuery } from "@apollo/client";
 import {
   DailyWorkSummarySection,
-  RecentActivitySection,
   SummaryStatCard,
 } from "../components/DashboardWidgets";
 import { useAuth } from "../context/AuthContext";
 import {
-  DAILY_WORK_ENTRIES_QUERY,
+  ADMIN_DAILY_SUMMARY_QUERY,
   TASKS_QUERY,
   USERS_QUERY,
 } from "../graphql/queries";
 import {
-  buildRecentActivity,
   computeAdminStats,
   formatCurrentDate,
   getFriendlyDashboardError,
+  getLocalTodayKey,
 } from "../utils/dashboardHelpers";
 
 const CARD_ICONS = {
@@ -85,6 +84,11 @@ const CARD_ICONS = {
 
 export default function AdminDashboard() {
   const { user } = useAuth();
+  const todayDateKey = getLocalTodayKey();
+  const browserTimeZone =
+    typeof Intl !== "undefined"
+      ? Intl.DateTimeFormat().resolvedOptions().timeZone
+      : "UTC";
 
   const {
     data: usersData,
@@ -101,42 +105,45 @@ export default function AdminDashboard() {
   } = useQuery(TASKS_QUERY, { fetchPolicy: "cache-and-network" });
 
   const {
-    data: entriesData,
-    loading: entriesLoading,
-    error: entriesError,
-    refetch: refetchEntries,
-  } = useQuery(DAILY_WORK_ENTRIES_QUERY, { fetchPolicy: "cache-and-network" });
+    data: dailySummaryData,
+    loading: dailySummaryLoading,
+    error: dailySummaryError,
+    refetch: refetchDailySummary,
+  } = useQuery(ADMIN_DAILY_SUMMARY_QUERY, {
+    variables: {
+      date: todayDateKey,
+      timeZone: browserTimeZone,
+    },
+    fetchPolicy: "cache-and-network",
+  });
 
   const users = usersData?.users || [];
   const tasks = tasksData?.tasks || [];
-  const entries = entriesData?.dailyWorkEntries || [];
+  const dailySummary = dailySummaryData?.adminDailySummary || null;
 
   const stats = useMemo(
-    () => computeAdminStats(users, tasks, entries),
-    [users, tasks, entries]
-  );
-
-  const recentActivity = useMemo(
-    () => buildRecentActivity({ tasks, entries, limit: 8 }),
-    [tasks, entries]
+    () => computeAdminStats(users, tasks, []),
+    [users, tasks]
   );
 
   const isUsersPending = usersLoading && !usersData;
   const isTasksPending = tasksLoading && !tasksData;
-  const isEntriesPending = entriesLoading && !entriesData;
-  const isActivityPending = isTasksPending || isEntriesPending;
+  const isDailySummaryPending = dailySummaryLoading && !dailySummaryData;
 
-  const isRefreshing = usersLoading || tasksLoading || entriesLoading;
+  const isRefreshing = usersLoading || tasksLoading || dailySummaryLoading;
   const errorMessage = getFriendlyDashboardError([
     usersError,
     tasksError,
-    entriesError,
+    dailySummaryError,
   ]);
 
   const handleRefreshAll = () => {
     refetchUsers();
     refetchTasks();
-    refetchEntries();
+    refetchDailySummary({
+      date: getLocalTodayKey(),
+      timeZone: browserTimeZone,
+    });
   };
 
   return (
@@ -183,11 +190,13 @@ export default function AdminDashboard() {
         </div>
       )}
 
-      <section className="db-stats-grid" aria-label="Admin summary metrics">
+      <section
+        className="db-stats-grid db-stats-grid--compact"
+        aria-label="Admin summary metrics"
+      >
         <SummaryStatCard
           title="Total Employees"
           value={stats.totalEmployees}
-          description="Total number of active employees"
           loading={isUsersPending}
           hasError={Boolean(usersError && !usersData)}
           icon={CARD_ICONS.employees}
@@ -195,7 +204,6 @@ export default function AdminDashboard() {
         <SummaryStatCard
           title="Total Tasks"
           value={stats.totalTasks}
-          description="Total tasks in the system"
           loading={isTasksPending}
           hasError={Boolean(tasksError && !tasksData)}
           icon={CARD_ICONS.totalTasks}
@@ -203,7 +211,6 @@ export default function AdminDashboard() {
         <SummaryStatCard
           title="Pending Tasks"
           value={stats.pendingTasks}
-          description="Tasks with PENDING status"
           loading={isTasksPending}
           hasError={Boolean(tasksError && !tasksData)}
           icon={CARD_ICONS.pending}
@@ -211,7 +218,6 @@ export default function AdminDashboard() {
         <SummaryStatCard
           title="Completed Tasks"
           value={stats.completedTasks}
-          description="Tasks with COMPLETED status"
           loading={isTasksPending}
           hasError={Boolean(tasksError && !tasksData)}
           icon={CARD_ICONS.completed}
@@ -219,26 +225,20 @@ export default function AdminDashboard() {
       </section>
 
       <DailyWorkSummarySection
-        totalLabel="Total Daily Work Entries"
-        totalValue={stats.totalWorkEntries}
-        todayValue={stats.todayWorkEntries}
-        loading={isEntriesPending}
-        hasError={Boolean(entriesError && !entriesData)}
-      />
-
-      <RecentActivitySection
-        title="Recent Activity"
-        items={recentActivity}
-        loading={isActivityPending}
-        errorMessage={
-          (tasksError && !tasksData) || (entriesError && !entriesData)
-            ? getFriendlyDashboardError([tasksError, entriesError])
-            : ""
-        }
-        onRetry={handleRefreshAll}
-        emptyTitle="No recent activity yet"
-        emptyDescription="Recent task creations and employee daily work submissions will appear here once recorded."
-        showEmployeeName
+        firstCard={{
+          label: "Today's Tasks Submitted",
+          sub: "Tasks submitted on the current date",
+          value: dailySummary?.todayTasksSubmitted ?? 0,
+          loading: isDailySummaryPending,
+          hasError: Boolean(dailySummaryError && !dailySummaryData),
+        }}
+        secondCard={{
+          label: "Today's Daily Work Submitted",
+          sub: "Entries with work date set to today",
+          value: dailySummary?.todayDailyWorkSubmitted ?? 0,
+          loading: isDailySummaryPending,
+          hasError: Boolean(dailySummaryError && !dailySummaryData),
+        }}
       />
     </>
   );

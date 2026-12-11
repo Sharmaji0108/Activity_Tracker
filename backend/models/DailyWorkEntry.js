@@ -17,11 +17,6 @@ const dailyWorkEntrySchema = new mongoose.Schema(
       type: Boolean,
       default: false,
     },
-    taskId: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: "Task",
-      default: null,
-    },
     description: {
       type: String,
       required: [true, "Work description is required"],
@@ -61,6 +56,6 @@ const dailyWorkEntrySchema = new mongoose.Schema(
 );
 
 dailyWorkEntrySchema.index({ userId: 1, workDate: -1 });
-dailyWorkEntrySchema.index({ taskId: 1 });
+dailyWorkEntrySchema.index({ workDate: 1 });
 
 module.exports = mongoose.model("DailyWorkEntry", dailyWorkEntrySchema);
