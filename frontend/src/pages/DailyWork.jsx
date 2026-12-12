@@ -532,16 +532,14 @@ export default function DailyWork() {
             </p>
           </div>
         ) : (
-          <div className="db-table-wrap">
-            <table className="db-table">
+          <div className="db-table-wrap db-single-row-table-wrap">
+            <table className="db-table db-single-row-table">
               <thead>
                 <tr>
-                  {isAdmin && <th>Employee</th>}
+                  <th>Employee</th>
                   <th>Work Description</th>
                   <th>Work Date</th>
-                  {isAdmin && <th>Submitted By</th>}
-                  <th>Created At</th>
-                  <th>Actions</th>
+                  <th className="db-single-row-actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -557,16 +555,14 @@ export default function DailyWork() {
                       ref={isHighlighted ? highlightedRowRef : null}
                       className={isHighlighted ? "db-row-highlighted" : undefined}
                     >
-                      {isAdmin && (
-                        <td data-label="Employee">
-                          <div className="db-table-user">
-                            <UserAvatar user={entry.user} size="sm" />
-                            <span className="db-table-name">
-                              {entry.user?.name || "—"}
-                            </span>
-                          </div>
-                        </td>
-                      )}
+                      <td data-label="Employee">
+                        <div className="db-table-user">
+                          <UserAvatar user={entry.user} size="sm" />
+                          <span className="db-table-name">
+                            {entry.user?.name || "—"}
+                          </span>
+                        </div>
+                      </td>
 
                       <td data-label="Work Description">
                         <WorkDescriptionPreview
@@ -583,17 +579,10 @@ export default function DailyWork() {
                         {formatDate(entry.workDate, true)}
                       </td>
 
-                      {isAdmin && (
-                        <td data-label="Submitted By" className="db-table-muted">
-                          {entry.createdBy?.name || "—"}
-                        </td>
-                      )}
-
-                      <td data-label="Created At" className="db-table-muted">
-                        {formatDate(entry.createdAt)}
-                      </td>
-
-                      <td data-label="Actions">
+                      <td
+                        data-label="Actions"
+                        className="db-single-row-actions-cell"
+                      >
                         <div className="db-task-action-cell">
                           {canDeleteEntry && (
                             <button

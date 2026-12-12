@@ -18,21 +18,6 @@ const STATUS_FILTERS = [
 
 const EMPLOYEE_STATUS_OPTIONS = ["ACTIVE", "INACTIVE"];
 
-function formatDate(dateValue) {
-  if (!dateValue) {
-    return "—";
-  }
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(date);
-}
-
 function getFriendlyError(error, fallback) {
   if (!error) {
     return "";
@@ -447,16 +432,14 @@ export default function Employees() {
             </p>
           </div>
         ) : (
-          <div className="db-table-wrap">
-            <table className="db-table">
+          <div className="db-table-wrap db-employees-table-wrap">
+            <table className="db-table db-employees-table">
               <thead>
                 <tr>
                   <th>Employee Name</th>
                   <th>Email</th>
-                  <th>Role</th>
                   <th>Status</th>
-                  <th>Created At</th>
-                  <th>Actions</th>
+                  <th className="db-employees-actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -481,9 +464,6 @@ export default function Employees() {
                       <td data-label="Email" className="db-table-muted">
                         {employee.email}
                       </td>
-                      <td data-label="Role">
-                        <span className="db-role-pill">{employee.role}</span>
-                      </td>
                       <td data-label="Status">
                         <select
                           className={`db-status-dropdown ${
@@ -505,10 +485,10 @@ export default function Employees() {
                           ))}
                         </select>
                       </td>
-                      <td data-label="Created At" className="db-table-muted">
-                        {formatDate(employee.createdAt)}
-                      </td>
-                      <td data-label="Actions">
+                      <td
+                        data-label="Actions"
+                        className="db-employees-actions-cell"
+                      >
                         <button
                           type="button"
                           className="db-icon-btn db-icon-btn--danger"

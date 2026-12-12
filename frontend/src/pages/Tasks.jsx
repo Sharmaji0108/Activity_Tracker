@@ -15,21 +15,6 @@ import { TASKS_QUERY, USERS_QUERY } from "../graphql/queries";
 
 const TASK_STATUSES = ["PENDING", "IN_PROGRESS", "COMPLETED", "ON_HOLD"];
 
-function formatDate(dateValue) {
-  if (!dateValue) {
-    return "—";
-  }
-  const date = new Date(dateValue);
-  if (Number.isNaN(date.getTime())) {
-    return "—";
-  }
-  return new Intl.DateTimeFormat("en-US", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  }).format(date);
-}
-
 function getStatusBadgeClass(status) {
   switch (status) {
     case "COMPLETED":
@@ -40,17 +25,6 @@ function getStatusBadgeClass(status) {
       return "db-badge--hold";
     default:
       return "db-badge--pending";
-  }
-}
-
-function getPriorityBadgeClass(priority) {
-  switch (priority) {
-    case "HIGH":
-      return "db-priority--high";
-    case "LOW":
-      return "db-priority--low";
-    default:
-      return "db-priority--medium";
   }
 }
 
@@ -440,24 +414,15 @@ export default function Tasks() {
             </p>
           </div>
         ) : (
-          <div className="db-table-wrap">
-            <table className="db-table">
+          <div className="db-table-wrap db-single-row-table-wrap">
+            <table className="db-table db-single-row-table">
               <thead>
                 <tr>
                   <th>Task</th>
-                  {isAdmin ? (
-                    <>
-                      <th>Assigned To</th>
-                      <th>Created By</th>
-                    </>
-                  ) : (
-                    <th>Description</th>
-                  )}
-                  <th>Priority</th>
+                  <th>Description</th>
+                  <th>Assigned To</th>
                   <th>Status</th>
-                  <th>Deadline</th>
-                  <th>Created At</th>
-                  <th>Action</th>
+                  <th className="db-single-row-actions-col">Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -472,47 +437,30 @@ export default function Tasks() {
                   return (
                     <tr key={task.id}>
                       <td data-label="Task">
-                        <div className="db-task-title-cell">
-                          <Link
-                            to={`${isAdmin ? "/admin/tasks" : "/employee/tasks"}/${task.id}`}
-                            className="db-table-name db-task-title-link"
-                          >
-                            {task.title}
-                          </Link>
-                          {isAdmin && task.description && (
-                            <span className="db-task-desc">{task.description}</span>
-                          )}
-                        </div>
+                        <Link
+                          to={`${isAdmin ? "/admin/tasks" : "/employee/tasks"}/${task.id}`}
+                          className="db-table-name db-task-title-link"
+                        >
+                          {task.title}
+                        </Link>
                       </td>
 
-                      {isAdmin ? (
-                        <>
-                          <td data-label="Assigned To">
-                            <div className="db-table-user">
-                              <UserAvatar user={task.assignedTo} size="sm" />
-                              <span>{task.assignedTo?.name || "—"}</span>
-                            </div>
-                          </td>
-                          <td data-label="Created By" className="db-table-muted">
-                            {task.createdBy?.name || "—"}
-                          </td>
-                        </>
-                      ) : (
-                        <td data-label="Description" className="db-table-muted">
-                          <span className="db-task-desc-inline">
-                            {task.description}
-                          </span>
-                        </td>
-                      )}
-
-                      <td data-label="Priority">
+                      <td data-label="Description" className="db-table-muted">
                         <span
-                          className={`db-status-badge ${getPriorityBadgeClass(
-                            task.priority
-                          )}`}
+                          className="db-task-desc-inline"
+                          title={task.description || ""}
                         >
-                          {task.priority}
+                          {task.description || "—"}
                         </span>
+                      </td>
+
+                      <td data-label="Assigned To">
+                        <div className="db-table-user">
+                          <UserAvatar user={task.assignedTo} size="sm" />
+                          <span className="db-table-name">
+                            {task.assignedTo?.name || "—"}
+                          </span>
+                        </div>
                       </td>
 
                       <td data-label="Status">
@@ -525,15 +473,10 @@ export default function Tasks() {
                         </span>
                       </td>
 
-                      <td data-label="Deadline" className="db-table-muted">
-                        {formatDate(task.deadline)}
-                      </td>
-
-                      <td data-label="Created At" className="db-table-muted">
-                        {formatDate(task.createdAt)}
-                      </td>
-
-                      <td data-label="Action">
+                      <td
+                        data-label="Actions"
+                        className="db-single-row-actions-cell"
+                      >
                         <div className="db-task-action-cell">
                           <select
                             className="db-status-select"
