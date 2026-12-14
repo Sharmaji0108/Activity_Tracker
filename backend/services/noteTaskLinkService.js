@@ -280,66 +280,53 @@ const validateAuthorizedLinkedItems = async (linkedItems, auth, session = null) 
 };
 
 /**
- * Searches authorized tasks strictly by title using prefix-indexed lookup first,
- * filling remaining slots (up to 10) with partial title matches when needed.
+ * Builds a case-sensitive anchored prefix regex against lowercase normalized fields
+ * so standard ascending indexes support fast IXSCAN prefix matching.
  */
-const searchAuthorizedTasks = async (rawSearch, auth) => {
+const buildNormalizedPrefixRegex = (rawSearch) => {
   const trimmed = typeof rawSearch === "string" ? rawSearch.trim() : "";
   if (!trimmed) {
+    return null;
+  }
+  const escaped = escapeRegex(trimmed.toLowerCase());
+  return new RegExp(`^${escaped}`);
+};
+
+/**
+ * Searches authorized tasks strictly by title prefix using titleNormalized index.
+ */
+const searchAuthorizedTasks = async (rawSearch, auth) => {
+  const prefixRegex = buildNormalizedPrefixRegex(rawSearch);
+  if (!prefixRegex) {
     throw new GraphQLError("Search query cannot be empty.", {
       extensions: { code: "BAD_USER_INPUT" },
     });
   }
 
-  const normalized = trimmed.toLowerCase();
-  const escaped = escapeRegex(normalized);
-  const accessFilter = buildTaskAccessFilter(auth);
-
-  const prefixRegex = new RegExp(`^${escaped}`);
-  const prefixMatches = await Task.find({
-    ...accessFilter,
+  return Task.find({
+    ...buildTaskAccessFilter(auth),
     titleNormalized: prefixRegex,
   })
     .select("_id title status deadline titleNormalized updatedAt")
     .sort({ titleNormalized: 1 })
     .limit(MAX_SEARCH_LIMIT)
     .lean();
-
-  if (prefixMatches.length >= MAX_SEARCH_LIMIT) {
-    return prefixMatches;
-  }
-
-  const remaining = MAX_SEARCH_LIMIT - prefixMatches.length;
-  const excludeIds = prefixMatches.map((task) => task._id);
-  const substringRegex = new RegExp(escaped);
-
-  const partialMatches = await Task.find({
-    ...accessFilter,
-    ...(excludeIds.length > 0 ? { _id: { $nin: excludeIds } } : {}),
-    titleNormalized: substringRegex,
-  })
-    .select("_id title status deadline titleNormalized updatedAt")
-    .sort({ titleNormalized: 1 })
-    .limit(remaining)
-    .lean();
-
-  return [...prefixMatches, ...partialMatches];
 };
 
+/**
+ * Searches authorized daily work entries strictly by description prefix using descriptionNormalized index.
+ */
 const searchAuthorizedDailyWork = async (rawSearch, auth, limit = MAX_SEARCH_LIMIT) => {
-  const trimmed = typeof rawSearch === "string" ? rawSearch.trim() : "";
-  if (!trimmed) {
+  const prefixRegex = buildNormalizedPrefixRegex(rawSearch);
+  if (!prefixRegex) {
     return [];
   }
 
-  const escaped = escapeRegex(trimmed);
-  const regex = new RegExp(escaped, "i");
-
   return DailyWorkEntry.find({
     ...buildDailyWorkAccessFilter(auth),
-    description: regex,
+    descriptionNormalized: prefixRegex,
   })
-    .select("_id description workDate createdAt")
+    .select("_id description descriptionNormalized workDate createdAt")
     .sort({ workDate: -1, createdAt: -1 })
     .limit(limit)
     .lean();

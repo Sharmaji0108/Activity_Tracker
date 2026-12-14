@@ -12,6 +12,7 @@ const { createHandler: createSseHandler } = require("graphql-sse/lib/use/http");
 const connectDB = require("./config/database");
 const User = require("./models/User");
 const Task = require("./models/Task");
+const DailyWorkEntry = require("./models/DailyWorkEntry");
 const NoteTaskLink = require("./models/NoteTaskLink");
 const schema = require("./graphql/schema");
 const { requireAuth } = require("./graphql/auth");
@@ -203,6 +204,7 @@ const startServer = async () => {
     await connectDB();
     await User.backfillMissingAvatarIds();
     await Task.backfillTaskNormalizedTitles();
+    await DailyWorkEntry.backfillNormalizedDescriptions();
     await NoteTaskLink.migrateLegacyNoteTaskLinks();
 
     const allowedOrigins = getAllowedOrigins();
