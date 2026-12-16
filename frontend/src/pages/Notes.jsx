@@ -10,9 +10,18 @@ import {
   DELETE_NOTE_MUTATION,
   RESTORE_NOTE_MUTATION,
   TOGGLE_PIN_NOTE_MUTATION,
+  UPDATE_FLOATING_NOTE_STATE_MUTATION,
   UPDATE_NOTE_MUTATION,
 } from "../graphql/mutations";
-import { ARCHIVED_NOTES_QUERY, NOTES_QUERY } from "../graphql/queries";
+import {
+  ARCHIVED_NOTES_QUERY,
+  FLOATING_NOTES_QUERY,
+  NOTES_QUERY,
+} from "../graphql/queries";
+import {
+  findCollisionAwareInitialPosition,
+  getEstimatedFloatingDimensions,
+} from "../utils/floatingNotePosition";
 import {
   getNoteColorMeta,
   NOTE_COLORS,
@@ -101,8 +110,12 @@ export default function Notes() {
     fetchPolicy: "cache-and-network",
   });
 
+  const { data: floatingData } = useQuery(FLOATING_NOTES_QUERY, {
+    fetchPolicy: "cache-and-network",
+  });
+
   const refetchOptions = {
-    refetchQueries: ["Notes", "ArchivedNotes"],
+    refetchQueries: ["Notes", "ArchivedNotes", "FloatingNotes"],
     awaitRefetchQueries: true,
   };
 
@@ -124,6 +137,10 @@ export default function Notes() {
   );
   const [archiveNote] = useMutation(ARCHIVE_NOTE_MUTATION, refetchOptions);
   const [restoreNote] = useMutation(RESTORE_NOTE_MUTATION, refetchOptions);
+  const [updateFloatingNoteState] = useMutation(
+    UPDATE_FLOATING_NOTE_STATE_MUTATION,
+    refetchOptions
+  );
 
   const rawNotes = useMemo(() => {
     return activeTab === "NOTES"
@@ -397,6 +414,79 @@ export default function Notes() {
     }
   };
 
+  const handleToggleFloating = async (note) => {
+    if (busyNoteId === note.id || note.isArchived) {
+      return;
+    }
+    setBusyNoteId(note.id);
+    setFeedback({ type: "", message: "" });
+    try {
+      const nextFloating = !note.isFloating;
+      if (!nextFloating) {
+        await updateFloatingNoteState({
+          variables: {
+            noteId: note.id,
+            input: { isFloating: false },
+          },
+        });
+        setFeedback({
+          type: "success",
+          message: "Floating sticky note closed. Note remains in Notes.",
+        });
+        return;
+      }
+
+      const activeFloating = Array.isArray(floatingData?.floatingNotes)
+        ? floatingData.floatingNotes.filter((n) => n.id !== note.id)
+        : [];
+      const maxZ = activeFloating.reduce(
+        (max, item) => Math.max(max, item.floatingZIndex || 1),
+        1
+      );
+      const dims = getEstimatedFloatingDimensions(false);
+      const hasSavedPos =
+        typeof note.floatingX === "number" &&
+        Number.isFinite(note.floatingX) &&
+        typeof note.floatingY === "number" &&
+        Number.isFinite(note.floatingY);
+      const initialPos = hasSavedPos
+        ? { x: note.floatingX, y: note.floatingY }
+        : findCollisionAwareInitialPosition({
+            existingNotes: activeFloating,
+            width: dims.width,
+            height: dims.height,
+          });
+
+      await updateFloatingNoteState({
+        variables: {
+          noteId: note.id,
+          input: {
+            isFloating: true,
+            isMinimized: false,
+            floatingX: initialPos.x,
+            floatingY: initialPos.y,
+            floatingZIndex: maxZ + 1,
+          },
+        },
+      });
+      setFeedback({
+        type: "success",
+        message:
+          "Sticky note activated! Drag its header anywhere across the site.",
+      });
+    } catch (err) {
+      setFeedback({
+        type: "error",
+        message: getFriendlyNoteError(
+          err,
+          "Failed to update floating sticky note state."
+        ),
+      });
+    } finally {
+      setBusyNoteId(null);
+    }
+  };
+
   const handleConfirmDelete = async () => {
     if (!noteToDelete || deletingNote) {
       return;
@@ -457,6 +547,7 @@ export default function Notes() {
             setEditingNote(target);
           }}
           onTogglePin={handleTogglePin}
+          onToggleFloat={handleToggleFloating}
           onChangeColor={handleQuickColorChange}
           onArchive={handleArchiveNote}
           onRestore={handleRestoreNote}

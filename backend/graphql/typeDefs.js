@@ -125,6 +125,11 @@ const typeDefs = gql`
     isPinned: Boolean
     isArchived: Boolean
     labels: [String]
+    isFloating: Boolean
+    floatingX: Float
+    floatingY: Float
+    floatingZIndex: Int
+    isMinimized: Boolean
     linkedTasks: [TaskSummary!]!
     linkedEntities: [LinkedWorkItem!]!
     createdAt: String
@@ -195,6 +200,14 @@ const typeDefs = gql`
     linkedItems: [LinkedWorkItemInput!]
   }
 
+  input UpdateFloatingNoteStateInput {
+    isFloating: Boolean
+    floatingX: Float
+    floatingY: Float
+    floatingZIndex: Int
+    isMinimized: Boolean
+  }
+
   # ==========================================
   # Queries
   # ==========================================
@@ -222,6 +235,7 @@ const typeDefs = gql`
     adminDailySummary(date: String, timeZone: String): AdminDailySummary!
     notes(search: String, label: String): [Note!]!
     archivedNotes(search: String, label: String): [Note!]!
+    floatingNotes: [Note!]!
   }
 
   # ==========================================
@@ -247,6 +261,10 @@ const typeDefs = gql`
     togglePinNote(noteId: ID!): Note!
     archiveNote(noteId: ID!): Note!
     restoreNote(noteId: ID!): Note!
+    updateFloatingNoteState(
+      noteId: ID!
+      input: UpdateFloatingNoteStateInput!
+    ): Note!
     linkNoteToTask(noteId: ID!, taskId: ID!): Boolean!
     unlinkNoteFromTask(noteId: ID!, taskId: ID!): Boolean!
   }

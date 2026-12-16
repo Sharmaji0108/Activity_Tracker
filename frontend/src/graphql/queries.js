@@ -140,6 +140,11 @@ export const NOTES_QUERY = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       linkedTasks {
         id
         title
@@ -169,6 +174,45 @@ export const ARCHIVED_NOTES_QUERY = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
+      linkedTasks {
+        id
+        title
+        status
+      }
+      linkedEntities {
+        id
+        entityType
+        title
+        status
+        date
+      }
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const FLOATING_NOTES_QUERY = gql`
+  query FloatingNotes {
+    floatingNotes {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       linkedTasks {
         id
         title

@@ -194,6 +194,11 @@ export const CREATE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       linkedTasks {
         id
         title
@@ -223,6 +228,11 @@ export const UPDATE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       linkedTasks {
         id
         title
@@ -258,6 +268,11 @@ export const TOGGLE_PIN_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       createdAt
       updatedAt
     }
@@ -275,6 +290,11 @@ export const ARCHIVE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       createdAt
       updatedAt
     }
@@ -292,6 +312,11 @@ export const RESTORE_NOTE_MUTATION = gql`
       isPinned
       isArchived
       labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       linkedTasks {
         id
         title
@@ -304,6 +329,31 @@ export const RESTORE_NOTE_MUTATION = gql`
         status
         date
       }
+      createdAt
+      updatedAt
+    }
+  }
+`;
+
+export const UPDATE_FLOATING_NOTE_STATE_MUTATION = gql`
+  mutation UpdateFloatingNoteState(
+    $noteId: ID!
+    $input: UpdateFloatingNoteStateInput!
+  ) {
+    updateFloatingNoteState(noteId: $noteId, input: $input) {
+      id
+      userId
+      title
+      content
+      color
+      isPinned
+      isArchived
+      labels
+      isFloating
+      floatingX
+      floatingY
+      floatingZIndex
+      isMinimized
       createdAt
       updatedAt
     }

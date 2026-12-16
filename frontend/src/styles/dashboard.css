@@ -3904,3 +3904,132 @@
     height: 30px;
   }
 }
+
+/* ==========================================
+   Globally Draggable Floating Sticky Notes
+   ========================================== */
+.note-action-btn--floating-active {
+  background-color: rgba(37, 99, 235, 0.14);
+  color: #1d4ed8;
+}
+
+.note-action-btn--floating-active:hover:not(:disabled) {
+  background-color: rgba(37, 99, 235, 0.22);
+  color: #1e40af;
+}
+
+.floating-notes-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 35;
+  overflow: hidden;
+}
+
+.floating-note-card {
+  position: fixed;
+  pointer-events: auto;
+  cursor: default;
+  padding: 10px 12px 9px;
+  max-width: calc(100vw - 20px);
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.06);
+  transition: box-shadow 0.16s ease, opacity 0.16s ease;
+}
+
+.floating-note-card:hover,
+.floating-note-card:focus-visible {
+  transform: none;
+  box-shadow: 0 14px 32px rgba(15, 23, 42, 0.18),
+    0 2px 8px rgba(15, 23, 42, 0.08);
+}
+
+.floating-note-card--dragging {
+  transform: none;
+  opacity: 0.96;
+  box-shadow: 0 22px 42px rgba(15, 23, 42, 0.24),
+    0 0 0 2px rgba(37, 99, 235, 0.4);
+  transition: none;
+}
+
+.floating-note-card--minimized {
+  padding: 8px 10px;
+}
+
+.floating-note-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+  padding-bottom: 6px;
+  border-bottom: 1px dashed rgba(15, 23, 42, 0.14);
+}
+
+.floating-note-card--dragging .floating-note-header {
+  cursor: grabbing;
+}
+
+.floating-note-card--minimized .floating-note-header {
+  padding-bottom: 0;
+  border-bottom: none;
+}
+
+.floating-note-drag-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.floating-note-grip {
+  color: #64748b;
+  opacity: 0.72;
+  flex-shrink: 0;
+}
+
+.floating-note-title {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #0f172a;
+  line-height: 1.3;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.floating-note-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.floating-note-btn {
+  width: 24px;
+  height: 24px;
+}
+
+.floating-note-content {
+  display: block;
+  -webkit-line-clamp: unset;
+  max-height: 170px;
+  overflow-y: auto;
+  font-size: 13px;
+  padding-right: 2px;
+}
+
+@media (max-width: 480px) {
+  .floating-note-card {
+    padding: 9px 10px 8px;
+  }
+
+  .floating-note-content {
+    max-height: 120px;
+    font-size: 12.5px;
+  }
+}

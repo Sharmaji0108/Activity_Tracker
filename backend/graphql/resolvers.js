@@ -729,6 +729,17 @@ const resolvers = {
       return attachLinkedTasksToNotes(notes, auth);
     },
 
+    floatingNotes: async (_, __, context) => {
+      const auth = await requireAuth(context);
+      const notes = await Note.find({
+        userId: auth.userId,
+        isArchived: false,
+        isFloating: true,
+      }).sort({ floatingZIndex: 1, updatedAt: 1 });
+
+      return attachLinkedTasksToNotes(notes, auth);
+    },
+
     task: async (_, { taskId }, context) => {
       const auth = await requireAuth(context);
       const task = await assertUserCanAccessTask(taskId, auth);
@@ -1478,6 +1489,7 @@ const resolvers = {
         note.isArchived = Boolean(input.isArchived);
         if (note.isArchived) {
           note.isPinned = false;
+          note.isFloating = false;
         }
       }
       if (input.labels !== undefined) {
@@ -1546,6 +1558,7 @@ const resolvers = {
 
       note.isArchived = true;
       note.isPinned = false;
+      note.isFloating = false;
       await note.save();
       return note;
     },
@@ -1555,6 +1568,68 @@ const resolvers = {
       const note = await findOwnedNoteOrThrow(noteId, auth.userId);
 
       note.isArchived = false;
+      await note.save();
+      return note;
+    },
+
+    updateFloatingNoteState: async (_, { noteId, input }, context) => {
+      const auth = await requireAuth(context);
+      if (!input || typeof input !== "object") {
+        throw createGraphQLError(
+          "Floating note state input is required.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      const note = await findOwnedNoteOrThrow(noteId, auth.userId);
+
+      if (input.isFloating === true && note.isArchived) {
+        throw createGraphQLError(
+          "Archived notes must be restored before floating globally.",
+          "BAD_USER_INPUT"
+        );
+      }
+
+      if (input.isFloating !== undefined) {
+        note.isFloating = Boolean(input.isFloating);
+      }
+      if (input.isMinimized !== undefined) {
+        note.isMinimized = Boolean(input.isMinimized);
+      }
+
+      if (input.floatingX !== undefined && input.floatingX !== null) {
+        const nextX = Number(input.floatingX);
+        if (!Number.isFinite(nextX)) {
+          throw createGraphQLError(
+            "floatingX must be a finite number.",
+            "BAD_USER_INPUT"
+          );
+        }
+        note.floatingX = Math.max(0, Math.round(nextX));
+      }
+
+      if (input.floatingY !== undefined && input.floatingY !== null) {
+        const nextY = Number(input.floatingY);
+        if (!Number.isFinite(nextY)) {
+          throw createGraphQLError(
+            "floatingY must be a finite number.",
+            "BAD_USER_INPUT"
+          );
+        }
+        note.floatingY = Math.max(0, Math.round(nextY));
+      }
+
+      if (input.floatingZIndex !== undefined && input.floatingZIndex !== null) {
+        const nextZ = Number(input.floatingZIndex);
+        if (!Number.isFinite(nextZ)) {
+          throw createGraphQLError(
+            "floatingZIndex must be a finite number.",
+            "BAD_USER_INPUT"
+          );
+        }
+        note.floatingZIndex = Math.max(1, Math.min(100000, Math.round(nextZ)));
+      }
+
       await note.save();
       return note;
     },
@@ -1668,6 +1743,21 @@ const resolvers = {
   Note: {
     id: (parent) => parent.id || parent._id?.toString(),
     userId: (parent) => extractId(parent.userId),
+    isFloating: (parent) => Boolean(parent.isFloating),
+    floatingX: (parent) =>
+      typeof parent.floatingX === "number" && Number.isFinite(parent.floatingX)
+        ? parent.floatingX
+        : null,
+    floatingY: (parent) =>
+      typeof parent.floatingY === "number" && Number.isFinite(parent.floatingY)
+        ? parent.floatingY
+        : null,
+    floatingZIndex: (parent) =>
+      typeof parent.floatingZIndex === "number" &&
+      Number.isFinite(parent.floatingZIndex)
+        ? parent.floatingZIndex
+        : 1,
+    isMinimized: (parent) => Boolean(parent.isMinimized),
     linkedTasks: async (parent, _, context) => {
       if (Array.isArray(parent.linkedTasks)) {
         return parent.linkedTasks;

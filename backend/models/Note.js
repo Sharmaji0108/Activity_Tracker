@@ -44,6 +44,26 @@ const noteSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    isFloating: {
+      type: Boolean,
+      default: false,
+    },
+    floatingX: {
+      type: Number,
+      default: null,
+    },
+    floatingY: {
+      type: Number,
+      default: null,
+    },
+    floatingZIndex: {
+      type: Number,
+      default: 1,
+    },
+    isMinimized: {
+      type: Boolean,
+      default: false,
+    },
   },
   {
     timestamps: true,
@@ -51,6 +71,7 @@ const noteSchema = new mongoose.Schema(
 );
 
 noteSchema.index({ userId: 1, isArchived: 1, isPinned: -1, updatedAt: -1 });
+noteSchema.index({ userId: 1, isFloating: 1, isArchived: 1, floatingZIndex: 1 });
 noteSchema.index({ userId: 1, labels: 1 });
 noteSchema.index({ userId: 1, title: "text", content: "text" });
 

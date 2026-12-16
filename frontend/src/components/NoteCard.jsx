@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { StickyNote } from "lucide-react";
 import { getNoteColorMeta, NOTE_COLORS } from "../utils/noteHelpers";
 
 export default function NoteCard({
@@ -7,6 +8,7 @@ export default function NoteCard({
   viewMode,
   onOpenEdit,
   onTogglePin,
+  onToggleFloat,
   onChangeColor,
   onArchive,
   onRestore,
@@ -151,6 +153,30 @@ export default function NoteCard({
             </div>
           )}
         </div>
+
+        {!note.isArchived && onToggleFloat && (
+          <button
+            type="button"
+            className={`note-action-btn ${
+              note.isFloating ? "note-action-btn--floating-active" : ""
+            }`}
+            title={
+              note.isFloating
+                ? "Remove from floating workspace"
+                : "Make draggable sticky note across pages"
+            }
+            aria-label={
+              note.isFloating
+                ? "Remove from floating workspace"
+                : "Make draggable sticky note across pages"
+            }
+            aria-pressed={Boolean(note.isFloating)}
+            disabled={isBusy}
+            onClick={() => onToggleFloat(note)}
+          >
+            <StickyNote size={15} strokeWidth={1.85} aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"
