@@ -39,6 +39,11 @@ const {
   signAuthToken,
 } = require("./auth");
 const {
+  notifyTaskAssigned,
+  notifyDailyWorkSubmitted,
+  notifyTaskCompleted,
+} = require("../services/notificationService");
+const {
   ACTIVITY_EVENT_TYPES,
   publishActivityEvent,
   publishDailyWorkEntryCreated,
@@ -1123,6 +1128,11 @@ const resolvers = {
         targetUserId: extractId(createdTask.assignedTo),
       });
 
+      notifyTaskAssigned({
+        task: createdTask,
+        assignedByRole: auth.role,
+      });
+
       return createdTask;
     },
 
@@ -1169,6 +1179,12 @@ const resolvers = {
         task: updatedTask,
         previousStatus,
         targetUserId: extractId(updatedTask.assignedTo),
+      });
+
+      notifyTaskCompleted({
+        task: updatedTask,
+        previousStatus,
+        updatedByRole: auth.role,
       });
 
       return updatedTask;
@@ -1290,6 +1306,11 @@ const resolvers = {
       await publishDailyWorkEntryCreated({
         entry: createdEntry,
         targetUserId: extractId(createdEntry.userId),
+      });
+
+      notifyDailyWorkSubmitted({
+        entry: createdEntry,
+        submittedByRole: auth.role,
       });
 
       return createdEntry;
