@@ -162,7 +162,7 @@ function renderEmailLayout({
 </html>`;
 }
 
-async function getActiveAdminEmails() {
+async function getActiveAdminEmails(excludeEmail = "") {
   const admins = await User.find({
     role: "ADMIN",
     status: "ACTIVE",
@@ -170,9 +170,16 @@ async function getActiveAdminEmails() {
     .select("email")
     .lean();
 
+  const excludedNormalized =
+    typeof excludeEmail === "string" ? excludeEmail.trim().toLowerCase() : "";
+
   return admins
     .map((admin) => admin?.email)
-    .filter((email) => isValidEmailAddress(email));
+    .filter(
+      (email) =>
+        isValidEmailAddress(email) &&
+        (!excludedNormalized || email.trim().toLowerCase() !== excludedNormalized)
+    );
 }
 
 function scheduleNonBlockingNotification(label, taskFn) {
@@ -244,6 +251,7 @@ async function sendTaskAssignedNotification({ task, assignedByRole }) {
   const text = [
     `New Task Assigned: ${task.title}`,
     `Description: ${task.description}`,
+    `Priority: ${task.priority || "MEDIUM"}`,
     `Assigned Date: ${assignedAtText}`,
     `Due Date: ${dueDateText}`,
     `Assigned By: ${adminInfo}`,
@@ -269,7 +277,10 @@ async function sendDailyWorkSubmittedNotification({ entry, submittedByRole }) {
     return { sent: false, skipped: true, reason: "MISSING_ENTRY_DETAILS" };
   }
 
-  const adminEmails = await getActiveAdminEmails();
+  const employeeName = employee.name || "Employee";
+  const employeeEmail = employee.email || "";
+
+  const adminEmails = await getActiveAdminEmails(employeeEmail);
   if (adminEmails.length === 0) {
     return { sent: false, skipped: true, reason: "NO_ACTIVE_ADMIN_EMAILS" };
   }
@@ -279,8 +290,7 @@ async function sendDailyWorkSubmittedNotification({ entry, submittedByRole }) {
     return { sent: false, skipped: true, reason: "DUPLICATE_PREVENTED" };
   }
 
-  const employeeName = employee.name || "Employee";
-  const employeeEmail = employee.email || "Unavailable";
+  const displayEmail = employeeEmail || "Unavailable";
   const workDateText = formatReadableDateTime(entry.workDate, true);
   const submittedAtText = formatReadableDateTime(entry.createdAt || new Date());
   const appUrl = buildAppLink("/admin/daily-work");
@@ -294,18 +304,18 @@ async function sendDailyWorkSubmittedNotification({ entry, submittedByRole }) {
     intro: "A new daily work activity entry has been logged and is ready for review.",
     rows: [
       { label: "Employee Name", value: employeeName },
-      { label: "Employee Email", value: employeeEmail },
+      { label: "Employee Email", value: displayEmail },
       { label: "Work Description", value: entry.description },
       { label: "Work Date", value: workDateText },
       { label: "Submitted At", value: submittedAtText },
     ],
     ctaLabel: "Open Daily Work",
     ctaUrl: appUrl,
-    footerContext: `Notification from ${employeeName} (${employeeEmail}) sent to Administrator(s).`,
+    footerContext: `Notification from ${employeeName} (${displayEmail}) sent to Administrator(s).`,
   });
 
   const text = [
-    `Daily Work Submitted by ${employeeName} (${employeeEmail})`,
+    `Daily Work Submitted by ${employeeName} (${displayEmail})`,
     `Work Date: ${workDateText}`,
     `Submitted At: ${submittedAtText}`,
     `Description: ${entry.description}`,
@@ -341,7 +351,10 @@ async function sendTaskCompletedNotification({
     return { sent: false, skipped: true, reason: "MISSING_TASK_ID" };
   }
 
-  const adminEmails = await getActiveAdminEmails();
+  const employeeName = employee?.name || "Employee";
+  const employeeEmail = employee?.email || "";
+
+  const adminEmails = await getActiveAdminEmails(employeeEmail);
   if (adminEmails.length === 0) {
     return { sent: false, skipped: true, reason: "NO_ACTIVE_ADMIN_EMAILS" };
   }
@@ -351,8 +364,6 @@ async function sendTaskCompletedNotification({
     return { sent: false, skipped: true, reason: "DUPLICATE_PREVENTED" };
   }
 
-  const employeeName = employee?.name || "Employee";
-  const employeeEmail = employee?.email || "";
   const completedAtText = formatReadableDateTime(task.updatedAt || new Date());
   const dueDateText = task.deadline
     ? formatReadableDateTime(task.deadline, true)
@@ -383,6 +394,8 @@ async function sendTaskCompletedNotification({
   const text = [
     `Task Completed: ${task.title}`,
     `Completed By: ${employeeName}${employeeEmail ? ` (${employeeEmail})` : ""}`,
+    `Priority: ${task.priority || "MEDIUM"}`,
+    `Due Date: ${dueDateText}`,
     `Completed At: ${completedAtText}`,
     `Description: ${task.description}`,
     appUrl ? `Link: ${appUrl}` : "",
