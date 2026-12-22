@@ -230,6 +230,48 @@ function buildApolloHeaders(req) {
   return headers;
 }
 
+function resolveNormalizedRequestUrl(rawUrl) {
+  const parsed = new URL(rawUrl || "/", "http://localhost");
+  const rewrittenPath = parsed.searchParams.get("__pathname");
+  if (rewrittenPath !== null) {
+    parsed.searchParams.delete("__pathname");
+  }
+
+  let pathname = rewrittenPath !== null ? rewrittenPath : parsed.pathname;
+  if (pathname && !pathname.startsWith("/")) {
+    pathname = `/${pathname}`;
+  }
+  if (!pathname) {
+    pathname = "/";
+  }
+
+  const qs = parsed.searchParams.toString();
+  const search = qs ? `?${qs}` : "";
+  return {
+    pathname,
+    search,
+    normalizedUrl: `${pathname}${search}`,
+  };
+}
+
+function handleCorsAndPreflight(req, res, allowedOrigins) {
+  const originAllowed = applySecurityAndCorsHeaders(req, res, allowedOrigins);
+
+  if (!originAllowed) {
+    res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
+    res.end(JSON.stringify({ error: "CORS origin not allowed." }));
+    return { handled: true };
+  }
+
+  if ((req.method || "").toUpperCase() === "OPTIONS") {
+    res.writeHead(204);
+    res.end();
+    return { handled: true };
+  }
+
+  return { handled: false };
+}
+
 function validateRequiredEnv() {
   const missing = [];
   if (!process.env.MONGODB_URI) {
@@ -317,35 +359,26 @@ async function initializeRuntime(httpServer = null) {
 
     await apolloServer.start();
 
-    const requestHandler = async (req, res) => {
-      const originAllowed = applySecurityAndCorsHeaders(
-        req,
-        res,
-        allowedOrigins
-      );
-
-      if (!originAllowed) {
-        res.writeHead(403, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ error: "CORS origin not allowed." }));
-        return;
+    const requestHandler = async (req, res, skipCorsCheck = false) => {
+      if (!skipCorsCheck) {
+        const preflight = handleCorsAndPreflight(req, res, allowedOrigins);
+        if (preflight.handled) {
+          return;
+        }
       }
 
-      if ((req.method || "").toUpperCase() === "OPTIONS") {
-        res.writeHead(204);
-        res.end();
-        return;
-      }
-
-      let parsedUrl;
+      let resolvedUrl;
       try {
-        parsedUrl = new URL(req.url || "/", "http://localhost");
+        resolvedUrl = resolveNormalizedRequestUrl(req.url);
       } catch {
         res.writeHead(400, { "Content-Type": "application/json; charset=utf-8" });
         res.end(JSON.stringify({ error: "Invalid request URL." }));
         return;
       }
 
-      if (parsedUrl.pathname === "/health") {
+      const { pathname, search, normalizedUrl } = resolvedUrl;
+
+      if (pathname === "/health") {
         const dbConnected = mongoose.connection.readyState === 1;
         res.writeHead(dbConnected ? 200 : 503, {
           "Content-Type": "application/json; charset=utf-8",
@@ -359,7 +392,8 @@ async function initializeRuntime(httpServer = null) {
         return;
       }
 
-      if (parsedUrl.pathname === "/graphql/stream") {
+      if (pathname === "/graphql/stream") {
+        req.url = normalizedUrl;
         // Disable socket timeouts for long-lived SSE streams when running on persistent Node
         if (typeof req.setTimeout === "function") {
           req.setTimeout(0);
@@ -388,13 +422,13 @@ async function initializeRuntime(httpServer = null) {
         return;
       }
 
-      if (parsedUrl.pathname === "/graphql" || parsedUrl.pathname === "/") {
+      if (pathname === "/graphql" || pathname === "/") {
         try {
           const body = await readJsonBody(req);
           const httpGraphQLRequest = {
             method: (req.method || "GET").toUpperCase(),
             headers: buildApolloHeaders(req),
-            search: parsedUrl.search || "",
+            search,
             body,
           };
 
@@ -466,9 +500,14 @@ async function initializeRuntime(httpServer = null) {
 }
 
 const vercelHandler = async (req, res) => {
+  const preflight = handleCorsAndPreflight(req, res, getAllowedOrigins());
+  if (preflight.handled) {
+    return;
+  }
+
   try {
     const { requestHandler } = await initializeRuntime();
-    await requestHandler(req, res);
+    await requestHandler(req, res, true);
   } catch (error) {
     console.error("Serverless request initialization failed:", error.message);
     if (!res.headersSent) {
