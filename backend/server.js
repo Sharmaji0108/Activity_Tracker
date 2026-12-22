@@ -238,8 +238,11 @@ function resolveNormalizedRequestUrl(rawUrl) {
   }
 
   let pathname = rewrittenPath !== null ? rewrittenPath : parsed.pathname;
-  if (pathname && !pathname.startsWith("/")) {
-    pathname = `/${pathname}`;
+  if (pathname) {
+    pathname = pathname.replace(/\/{2,}/g, "/");
+    if (!pathname.startsWith("/")) {
+      pathname = `/${pathname}`;
+    }
   }
   if (!pathname) {
     pathname = "/";
@@ -251,7 +254,45 @@ function resolveNormalizedRequestUrl(rawUrl) {
     pathname,
     search,
     normalizedUrl: `${pathname}${search}`,
+    rewrittenPath,
   };
+}
+
+function logVercelDiagnostic(req) {
+  try {
+    const rawUrl = req.url || "/";
+    const parsedRaw = new URL(rawUrl, "http://localhost");
+    const safeQueryParams = {};
+    for (const [key, value] of parsedRaw.searchParams.entries()) {
+      const lower = key.toLowerCase();
+      if (
+        lower.includes("token") ||
+        lower.includes("password") ||
+        lower.includes("secret") ||
+        lower.includes("auth")
+      ) {
+        safeQueryParams[key] = "[REDACTED]";
+      } else {
+        safeQueryParams[key] = value;
+      }
+    }
+
+    const resolved = resolveNormalizedRequestUrl(rawUrl);
+    console.log(
+      "[VercelDiagnostic]",
+      JSON.stringify({
+        method: (req.method || "GET").toUpperCase(),
+        incomingUrl: rawUrl.split("?")[0],
+        originalUrl: req.originalUrl || null,
+        queryParams: safeQueryParams,
+        __pathname: resolved.rewrittenPath,
+        resolvedPathname: resolved.pathname,
+        normalizedUrl: resolved.normalizedUrl,
+      })
+    );
+  } catch (err) {
+    console.warn("[VercelDiagnostic] Failed to inspect request URL:", err.message);
+  }
 }
 
 function handleCorsAndPreflight(req, res, allowedOrigins) {
@@ -500,6 +541,8 @@ async function initializeRuntime(httpServer = null) {
 }
 
 const vercelHandler = async (req, res) => {
+  logVercelDiagnostic(req);
+
   const preflight = handleCorsAndPreflight(req, res, getAllowedOrigins());
   if (preflight.handled) {
     return;
