@@ -82,6 +82,53 @@ function readJsonBody(req) {
       return;
     }
 
+    if (req.body !== undefined) {
+      if (Buffer.isBuffer(req.body)) {
+        const raw = req.body.toString("utf8").replace(/^\uFEFF/, "").trim();
+        if (!raw) {
+          resolve(undefined);
+          return;
+        }
+        const contentType = (req.headers["content-type"] || "").toLowerCase();
+        if (contentType.includes("application/graphql")) {
+          resolve({ query: raw });
+          return;
+        }
+        try {
+          resolve(JSON.parse(raw));
+        } catch {
+          const err = new Error("Invalid JSON request body.");
+          err.statusCode = 400;
+          reject(err);
+        }
+        return;
+      }
+
+      if (typeof req.body === "string") {
+        const raw = req.body.replace(/^\uFEFF/, "").trim();
+        if (!raw) {
+          resolve(undefined);
+          return;
+        }
+        const contentType = (req.headers["content-type"] || "").toLowerCase();
+        if (contentType.includes("application/graphql")) {
+          resolve({ query: raw });
+          return;
+        }
+        try {
+          resolve(JSON.parse(raw));
+        } catch {
+          const err = new Error("Invalid JSON request body.");
+          err.statusCode = 400;
+          reject(err);
+        }
+        return;
+      }
+
+      resolve(req.body);
+      return;
+    }
+
     const chunks = [];
     let bytes = 0;
     let settled = false;
@@ -198,8 +245,14 @@ function validateRequiredEnv() {
   }
 }
 
-const startServer = async () => {
-  try {
+let runtimePromise = null;
+
+async function initializeRuntime(httpServer = null) {
+  if (runtimePromise) {
+    return runtimePromise;
+  }
+
+  runtimePromise = (async () => {
     validateRequiredEnv();
     await connectDB();
     await User.backfillMissingAvatarIds();
@@ -240,10 +293,31 @@ const startServer = async () => {
       context: (req) => ({ req: req.raw }),
     });
 
-    let apolloServer;
-    let apolloReady = false;
+    const plugins = httpServer
+      ? [ApolloServerPluginDrainHttpServer({ httpServer })]
+      : [];
 
-    const httpServer = http.createServer(async (req, res) => {
+    const apolloServer = new ApolloServer({
+      schema,
+      introspection: process.env.DISABLE_INTROSPECTION !== "true",
+      formatError: (formattedError) => {
+        if (
+          isProduction &&
+          formattedError.extensions?.code === "INTERNAL_SERVER_ERROR"
+        ) {
+          return {
+            message: "Internal server error.",
+            extensions: { code: "INTERNAL_SERVER_ERROR" },
+          };
+        }
+        return formattedError;
+      },
+      plugins,
+    });
+
+    await apolloServer.start();
+
+    const requestHandler = async (req, res) => {
       const originAllowed = applySecurityAndCorsHeaders(
         req,
         res,
@@ -286,9 +360,13 @@ const startServer = async () => {
       }
 
       if (parsedUrl.pathname === "/graphql/stream") {
-        // Disable socket timeouts for long-lived SSE streams
-        req.setTimeout(0);
-        res.setTimeout(0);
+        // Disable socket timeouts for long-lived SSE streams when running on persistent Node
+        if (typeof req.setTimeout === "function") {
+          req.setTimeout(0);
+        }
+        if (typeof res.setTimeout === "function") {
+          res.setTimeout(0);
+        }
         activeSseResponses.add(res);
         res.once("close", () => {
           activeSseResponses.delete(res);
@@ -311,18 +389,6 @@ const startServer = async () => {
       }
 
       if (parsedUrl.pathname === "/graphql" || parsedUrl.pathname === "/") {
-        if (!apolloReady || !apolloServer) {
-          res.writeHead(503, {
-            "Content-Type": "application/json; charset=utf-8",
-          });
-          res.end(
-            JSON.stringify({
-              errors: [{ message: "GraphQL server is starting. Please retry shortly." }],
-            })
-          );
-          return;
-        }
-
         try {
           const body = await readJsonBody(req);
           const httpGraphQLRequest = {
@@ -384,6 +450,55 @@ const startServer = async () => {
 
       res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
       res.end(JSON.stringify({ error: "Not Found" }));
+    };
+
+    return {
+      apolloServer,
+      activeSseResponses,
+      requestHandler,
+    };
+  })().catch((error) => {
+    runtimePromise = null;
+    throw error;
+  });
+
+  return runtimePromise;
+}
+
+const vercelHandler = async (req, res) => {
+  try {
+    const { requestHandler } = await initializeRuntime();
+    await requestHandler(req, res);
+  } catch (error) {
+    console.error("Serverless request initialization failed:", error.message);
+    if (!res.headersSent) {
+      res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
+    }
+    res.end(
+      JSON.stringify({
+        error: "Backend service unavailable.",
+      })
+    );
+  }
+};
+
+const startServer = async () => {
+  try {
+    let runtime = null;
+
+    const httpServer = http.createServer(async (req, res) => {
+      if (!runtime) {
+        res.writeHead(503, {
+          "Content-Type": "application/json; charset=utf-8",
+        });
+        res.end(
+          JSON.stringify({
+            errors: [{ message: "Server is starting. Please retry shortly." }],
+          })
+        );
+        return;
+      }
+      await runtime.requestHandler(req, res);
     });
 
     // Prevent Node's default 5-minute requestTimeout from dropping long-lived SSE connections
@@ -391,26 +506,7 @@ const startServer = async () => {
     httpServer.keepAliveTimeout = 65000;
     httpServer.headersTimeout = 66000;
 
-    apolloServer = new ApolloServer({
-      schema,
-      introspection: process.env.DISABLE_INTROSPECTION !== "true",
-      formatError: (formattedError) => {
-        if (
-          isProduction &&
-          formattedError.extensions?.code === "INTERNAL_SERVER_ERROR"
-        ) {
-          return {
-            message: "Internal server error.",
-            extensions: { code: "INTERNAL_SERVER_ERROR" },
-          };
-        }
-        return formattedError;
-      },
-      plugins: [ApolloServerPluginDrainHttpServer({ httpServer })],
-    });
-
-    await apolloServer.start();
-    apolloReady = true;
+    runtime = await initializeRuntime(httpServer);
 
     const port = Number(process.env.PORT) || 4000;
     await new Promise((resolve) => {
@@ -430,15 +526,15 @@ const startServer = async () => {
       shuttingDown = true;
       console.log(`Received ${signal}. Shutting down gracefully...`);
 
-      for (const sseRes of activeSseResponses) {
+      for (const sseRes of runtime.activeSseResponses) {
         if (!sseRes.writableEnded) {
           sseRes.end();
         }
       }
-      activeSseResponses.clear();
+      runtime.activeSseResponses.clear();
 
       try {
-        await apolloServer.stop();
+        await runtime.apolloServer.stop();
         if (mongoose.connection.readyState !== 0) {
           await mongoose.disconnect();
         }
@@ -457,4 +553,10 @@ const startServer = async () => {
   }
 };
 
-startServer();
+if (require.main === module) {
+  startServer();
+}
+
+module.exports = vercelHandler;
+module.exports.startServer = startServer;
+module.exports.initializeRuntime = initializeRuntime;
