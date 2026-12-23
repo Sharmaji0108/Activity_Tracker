@@ -4,8 +4,33 @@ const { isValidEmail, sendMail } = require("./mailer");
 let vercelWaitUntil = null;
 try {
   ({ waitUntil: vercelWaitUntil } = require("@vercel/functions"));
-} catch {
+} catch (error) {
+  console.warn(
+    `[notify] @vercel/functions waitUntil unavailable: ${
+      error?.message || error
+    }`
+  );
   vercelWaitUntil = null;
+}
+
+function sanitizeNotifyError(error) {
+  let msg =
+    error && typeof error.message === "string" && error.message.trim()
+      ? error.message.trim()
+      : String(error || "Unknown notification error");
+
+  const secrets = [
+    process.env.SMTP_PASS,
+    process.env.SMTP_USER,
+    process.env.JWT_SECRET,
+    process.env.MONGODB_URI,
+  ].filter((value) => typeof value === "string" && value.length > 0);
+
+  for (const secret of secrets) {
+    msg = msg.split(secret).join("[REDACTED]");
+  }
+
+  return msg;
 }
 
 const DEDUP_TTL_MS = 60 * 1000;
@@ -28,7 +53,12 @@ function resolveTimeZone() {
   try {
     new Intl.DateTimeFormat("en-IN", { timeZone: candidate });
     return candidate;
-  } catch {
+  } catch (error) {
+    console.warn(
+      `[notify] Invalid APP_TIMEZONE "${candidate}", falling back to Asia/Kolkata: ${sanitizeNotifyError(
+        error
+      )}`
+    );
     return "Asia/Kolkata";
   }
 }
@@ -99,22 +129,37 @@ function clearNotifyDedupeForTesting() {
   dedupeMap.clear();
 }
 
-function safe(label, fn) {
+const VERCEL_REQ_CONTEXT_SYMBOL = Symbol.for("@vercel/request-context");
+
+function canUseVercelWaitUntil() {
+  if (typeof vercelWaitUntil !== "function") {
+    return false;
+  }
+  const reqContext = globalThis[VERCEL_REQ_CONTEXT_SYMBOL]?.get?.();
+  return typeof reqContext?.waitUntil === "function";
+}
+
+async function safe(label, fn) {
   const promise = Promise.resolve()
     .then(fn)
     .catch((error) => {
-      console.error(`[notify] ${label} failed: ${error?.message || error}`);
+      console.error(`[notify] ${label} failed: ${sanitizeNotifyError(error)}`);
     });
 
-  if (typeof vercelWaitUntil === "function") {
+  if (canUseVercelWaitUntil()) {
     try {
       vercelWaitUntil(promise);
-    } catch {
-      // Local Node dev / non-Vercel request context runs the promise directly
+      return;
+    } catch (error) {
+      console.warn(
+        `[notify] waitUntil failed for ${label}; awaiting send directly: ${sanitizeNotifyError(
+          error
+        )}`
+      );
     }
   }
 
-  return promise;
+  await promise;
 }
 
 async function getActiveAdminEmails(excludeUserId = null) {

@@ -1128,11 +1128,19 @@ const resolvers = {
         targetUserId: extractId(createdTask.assignedTo),
       });
 
-      taskCreated({
-        task: createdTask,
-        creator: auth.user,
-        assignee: createdTask.assignedTo,
-      });
+      try {
+        await taskCreated({
+          task: createdTask,
+          creator: auth.user,
+          assignee: createdTask.assignedTo,
+        });
+      } catch (notifyError) {
+        console.error(
+          `[resolvers] createTask notification failed: ${
+            notifyError?.message || notifyError
+          }`
+        );
+      }
 
       return createdTask;
     },
@@ -1182,11 +1190,19 @@ const resolvers = {
         targetUserId: extractId(updatedTask.assignedTo),
       });
 
-      taskCompleted({
-        task: updatedTask,
-        employee: auth.user,
-        previousStatus,
-      });
+      try {
+        await taskCompleted({
+          task: updatedTask,
+          employee: auth.user,
+          previousStatus,
+        });
+      } catch (notifyError) {
+        console.error(
+          `[resolvers] updateTaskStatus notification failed: ${
+            notifyError?.message || notifyError
+          }`
+        );
+      }
 
       return updatedTask;
     },
@@ -1309,10 +1325,18 @@ const resolvers = {
         targetUserId: extractId(createdEntry.userId),
       });
 
-      dailyWorkSubmitted({
-        entry: createdEntry,
-        employee: auth.user,
-      });
+      try {
+        await dailyWorkSubmitted({
+          entry: createdEntry,
+          employee: auth.user,
+        });
+      } catch (notifyError) {
+        console.error(
+          `[resolvers] createDailyWorkEntry notification failed: ${
+            notifyError?.message || notifyError
+          }`
+        );
+      }
 
       return createdEntry;
     },

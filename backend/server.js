@@ -295,6 +295,53 @@ function logVercelDiagnostic(req) {
   }
 }
 
+function attachResponseDiagnosticLogging(req, res) {
+  const method = (req.method || "GET").toUpperCase();
+  if (method !== "OPTIONS" && method !== "POST") {
+    return;
+  }
+  if (typeof res.once !== "function") {
+    return;
+  }
+
+  res.once("finish", () => {
+    try {
+      const rawHeaders =
+        typeof res.getHeaders === "function" ? res.getHeaders() : {};
+      const safeHeaderKeys = [
+        "access-control-allow-origin",
+        "access-control-allow-methods",
+        "access-control-allow-headers",
+        "access-control-allow-credentials",
+        "access-control-max-age",
+        "vary",
+        "content-type",
+        "location",
+      ];
+      const responseHeaders = {};
+      for (const key of safeHeaderKeys) {
+        if (rawHeaders[key] !== undefined) {
+          responseHeaders[key] = rawHeaders[key];
+        }
+      }
+
+      console.log(
+        "[VercelResponseDiagnostic]",
+        JSON.stringify({
+          method,
+          statusCode: res.statusCode,
+          headers: responseHeaders,
+        })
+      );
+    } catch (err) {
+      console.warn(
+        "[VercelResponseDiagnostic] Failed to inspect response headers:",
+        err.message
+      );
+    }
+  });
+}
+
 function handleCorsAndPreflight(req, res, allowedOrigins) {
   const originAllowed = applySecurityAndCorsHeaders(req, res, allowedOrigins);
 
@@ -542,6 +589,7 @@ async function initializeRuntime(httpServer = null) {
 
 const vercelHandler = async (req, res) => {
   logVercelDiagnostic(req);
+  attachResponseDiagnosticLogging(req, res);
 
   const preflight = handleCorsAndPreflight(req, res, getAllowedOrigins());
   if (preflight.handled) {
